@@ -22,6 +22,7 @@ const execFileAsync = promisify(execFile);
 
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.OPEN_STUDIO_ROUTER_PORT) || 25280;
+const TEST_UI_PORT = Number(process.env.OPEN_STUDIO_ROUTER_TEST_UI_PORT) || 25281;
 const CONFIG_DIR = path.join(os.homedir(), '.open-studio');
 const CONFIG_FILE = path.join(CONFIG_DIR, 'router.json');
 const DEFAULT_WORKSPACE = path.join(os.homedir(), 'OpenWorkspace');
@@ -663,6 +664,31 @@ export function startRouterServer(): void {
     console.log(`[open-studio/agent-router] listening on http://${HOST}:${PORT}`);
     console.log(`[open-studio/agent-router] workspace: ${config.workspaceDir}`);
     console.log(`[open-studio/agent-router] pairing token: ${config.pairingToken}`);
+  });
+
+  const testUiServer = http.createServer((req, res) => {
+    if (req.method !== 'GET' || (req.url !== '/' && req.url !== '/index.html')) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Not found');
+      return;
+    }
+    try {
+      const html = fs.readFileSync(new URL('../web/test-ui.html', import.meta.url));
+      res.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8',
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'no-referrer',
+      });
+      res.end(html);
+    } catch (error) {
+      console.error('[open-studio/agent-router] failed to load test UI:', error);
+      res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Test UI could not be loaded.');
+    }
+  });
+  testUiServer.listen(TEST_UI_PORT, HOST, () => {
+    console.log(`[open-studio/agent-router] test UI: http://${HOST}:${TEST_UI_PORT}`);
   });
 }
 

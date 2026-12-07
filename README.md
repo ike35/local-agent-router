@@ -23,6 +23,8 @@ npm install
 npm start
 ```
 
+The router API listens on `http://127.0.0.1:25280`. A local test page is also available at `http://127.0.0.1:25281`.
+
 On first start, the router creates `~/.open-studio/router.json` with a random pairing token and a default workspace at `~/OpenWorkspace`. It prints the token once at startup so you can copy it into Open Studio. Keep the token private. The config file contains the token and should not be shared.
 
 To choose a different workspace, edit the `workspaceDir` value in `~/.open-studio/router.json`, then restart the router. The directory is created automatically if it does not exist.
@@ -48,7 +50,10 @@ The router binds to `127.0.0.1` and uses port `25280` by default. Optional envir
 | Variable | Default | Purpose |
 | --- | --- | --- |
 | `OPEN_STUDIO_ROUTER_PORT` | `25280` | Local HTTP port |
+| `OPEN_STUDIO_ROUTER_TEST_UI_PORT` | `25281` | Local test page port |
 | `OPEN_STUDIO_ROUTER_TIMEOUT_MS` | `300000` | Maximum CLI run time in milliseconds |
+
+The test page provides the **Local Agent Router** settings used by Open Studio: enter the router URL and pairing token, check detected agents, and optionally run a test prompt. The token is held only in the current tab's memory and is not saved by the page.
 
 ## HTTP API
 
