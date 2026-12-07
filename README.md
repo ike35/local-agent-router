@@ -74,43 +74,7 @@ npm run example
 
 Run the Node.js app on the **same computer** as the router; `127.0.0.1` always means the machine making the request. `LOCAL_AGENT_ROUTER_URL` is optional and defaults to `http://127.0.0.1:25280`. A hosted server cannot use this address to reach a user's computer.
 
-```js
-const baseUrl = (process.env.LOCAL_AGENT_ROUTER_URL || 'http://127.0.0.1:25280')
-  .replace(/\/+$/, '');
-const token = process.env.LOCAL_AGENT_ROUTER_TOKEN;
-
-if (!token) throw new Error('Set LOCAL_AGENT_ROUTER_TOKEN first.');
-
-const headers = { 'X-Router-Token': token };
-const healthResponse = await fetch(`${baseUrl}/health`, { headers });
-if (!healthResponse.ok) {
-  throw new Error(`Router health check failed: HTTP ${healthResponse.status}`);
-}
-
-const health = await healthResponse.json();
-const agent = health.providers.find((provider) => provider.cliFound);
-if (!agent) throw new Error('No supported agent CLI was detected.');
-
-const runResponse = await fetch(`${baseUrl}/run`, {
-  method: 'POST',
-  headers: { ...headers, 'Content-Type': 'application/json' },
-  body: JSON.stringify({
-    provider: agent.id,
-    prompt: 'Reply with exactly: Local Agent Router is connected.',
-    permissionMode: 'supervised',
-  }),
-});
-
-if (!runResponse.ok) {
-  throw new Error(`Agent request failed: HTTP ${runResponse.status}`);
-}
-
-const result = await runResponse.json();
-console.log(result.ok ? result.stdout : result.stderr);
-```
-
-Save the snippet as `examples/quick-start.mjs`, or copy it into a Node.js application. The example uses Node's built-in `fetch` and requires no extra packages. Keep the pairing token in a server-side environment variable; do not embed it in a public website's frontend code.
-
+The complete runnable sample is [`examples/quick-start.mjs`](examples/quick-start.mjs). It uses Node's built-in `fetch` and requires no extra packages. Keep the pairing token in a server-side environment variable; do not embed it in a public website's frontend code.
 For TypeScript projects, `src/client.ts` exports `AgentRouterClient`, and `src/protocol.ts` exports the request and response types. This repository is not currently published as an npm package.
 
 ## HTTP API
@@ -145,8 +109,9 @@ Successful HTTP responses contain `ok`, `provider`, `exitCode`, `stdout`, `stder
 ## Security and permissions
 
 - The API and test page bind to `127.0.0.1`, not a public network interface.
-- Requests require a random pairing token stored in `~/.open-studio/router.json`.
+- Requests require a random pairing token stored in `~/.open-studio/router.json`; the file is restricted to the current user where the operating system supports file modes. The token is printed at startup, so do not share terminal screenshots or logs containing it.
 - Browser CORS allows Open Studio domains, Cloudflare `workers.dev` subdomains, and local development origins. Other browser apps cannot call the API directly by default; the Node.js example does not use browser CORS.
+- The router passes prompts to the selected agent CLI. That CLI may send prompt content to its provider according to the provider account and settings; review that provider's data terms.
 - `workspaceDir` sets the CLI's working directory; it is **not an operating-system sandbox**. The selected CLI's own permissions determine what it can read or change.
 - `acceptEdits` and `auto` can permit file changes. Use a workspace you trust, start with `supervised`, and review the permissions of your chosen CLI.
 - The router starts the CLI with the current process environment. Keep sensitive environment variables out of the shell where you launch it when possible.
@@ -177,4 +142,4 @@ npm start
 
 ## License
 
-This repository does not have a license yet. Before making it public or inviting broader reuse, choose and add a license; until then, do not assume the code is licensed for reuse or redistribution.
+This project is licensed under the [MIT License](LICENSE).

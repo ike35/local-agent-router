@@ -45,6 +45,11 @@ function loadOrCreateConfig(): RouterLocalConfig {
   try {
     const raw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8')) as Partial<RouterLocalConfig>;
     if (typeof raw.pairingToken === 'string' && raw.pairingToken.length >= 16) {
+      try {
+        fs.chmodSync(CONFIG_FILE, 0o600);
+      } catch {
+        // File mode changes may not be supported on every platform.
+      }
       return {
         pairingToken: raw.pairingToken,
         workspaceDir: typeof raw.workspaceDir === 'string' ? raw.workspaceDir : DEFAULT_WORKSPACE,
@@ -56,6 +61,11 @@ function loadOrCreateConfig(): RouterLocalConfig {
     workspaceDir: DEFAULT_WORKSPACE,
   };
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(created, null, 2), { mode: 0o600 });
+  try {
+    fs.chmodSync(CONFIG_FILE, 0o600);
+  } catch {
+    // File mode changes may not be supported on every platform.
+  }
   return created;
 }
 

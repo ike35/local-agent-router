@@ -2,6 +2,7 @@
   "name": "local-agent-router",
   "version": "0.1.0",
   "description": "Local companion router for connecting Open Studio to locally installed AI coding agents",
+  "license": "MIT",
   "repository": {
     "type": "git",
     "url": "https://github.com/ike35/local-agent-router"
