@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import type { RouterRunRequest, RouterRunResponse, AgentToolStep } from '../client/protocol.ts';
 import type { RouterLocalConfig } from '../config/config.ts';
 import { runtimeOptions } from '../config/runtime.ts';
@@ -39,22 +41,65 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
       `[local-agent-router] [run#${runId}] start provider=${provider} model=${model ?? 'default'} effort=${effort ?? 'auto'} mode=${payload.permissionMode ?? 'auto'} cwd=${cwd} promptChars=${rawPrompt.length}`,
     );
     const agyVariants = provider === 'agy' ? (await loadAgyModels()).variants : undefined;
-    const { cmd, args } = buildCliInvocation(
-      provider,
-      `${promptLang}${rawPrompt}`,
-      payload.permissionMode,
-      model,
-      effort,
-      agyVariants,
-    );
-    const result = await runCommand(
-      runId,
-      cmd,
-      args,
-      cwd,
-      payload.timeoutMs ?? DEFAULT_TIMEOUT_MS,
-      signal,
-    );
+    const rawAttachments = Array.isArray(payload.attachments) ? payload.attachments : [];
+    const attachmentsRoot = path.join(cwd, '.open-studio-attachments');
+    const runAttachmentsDir = path.join(attachmentsRoot, `run-${runId}`);
+    const savedAttachments: Array<{ name: string; mimeType: string; filePath: string }> = [];
+
+    if (rawAttachments.length > 0) {
+      fs.mkdirSync(runAttachmentsDir, { recursive: true });
+      for (let i = 0; i < rawAttachments.length; i += 1) {
+        const att = rawAttachments[i];
+        if (!att || typeof att.dataBase64 !== 'string' || !att.dataBase64) continue;
+        const rawName = typeof att.name === 'string' && att.name ? att.name : `attachment-${i + 1}`;
+        const safeName = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, '_') || `attachment-${i + 1}`;
+        const filePath = path.join(runAttachmentsDir, `${i + 1}-${safeName}`);
+        fs.writeFileSync(filePath, Buffer.from(att.dataBase64, 'base64'));
+        savedAttachments.push({
+          name: rawName,
+          mimeType: typeof att.mimeType === 'string' && att.mimeType ? att.mimeType : 'application/octet-stream',
+          filePath,
+        });
+      }
+    }
+
+    const attachmentNote =
+      savedAttachments.length > 0
+        ? `\n\n[Attached binary files saved locally for inspection. Use your file-reading or multimodal tool to inspect them:\n${savedAttachments
+            .map((a) => `<attached_file name="${a.name}" type="${a.mimeType}" path="${a.filePath}" />`)
+            .join('\n')}\n]`
+        : '';
+
+    let result: Awaited<ReturnType<typeof runCommand>>;
+    try {
+      const { cmd, args } = buildCliInvocation(
+        provider,
+        `${promptLang}${rawPrompt}${attachmentNote}`,
+        payload.permissionMode,
+        model,
+        effort,
+        agyVariants,
+      );
+      result = await runCommand(
+        runId,
+        cmd,
+        args,
+        cwd,
+        payload.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        signal,
+      );
+    } finally {
+      if (savedAttachments.length > 0) {
+        fs.rmSync(runAttachmentsDir, { recursive: true, force: true });
+        try {
+          if (fs.existsSync(attachmentsRoot) && fs.readdirSync(attachmentsRoot).length === 0) {
+            fs.rmdirSync(attachmentsRoot);
+          }
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+    }
     let stdout = result.stdout;
     let stderr = result.stderr;
     let steps: AgentToolStep[] | undefined;

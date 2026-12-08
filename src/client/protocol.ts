@@ -39,6 +39,12 @@ export type RouterSettings = {
   permissionMode: 'supervised' | 'acceptEdits' | 'auto';
 };
 
+export type RouterAttachment = {
+  name: string;
+  mimeType: string;
+  dataBase64: string;
+};
+
 export type RouterRunRequest = {
   provider: AgentProviderId;
   prompt: string;
@@ -50,6 +56,7 @@ export type RouterRunRequest = {
   workspaceDir?: string;
   targetFiles?: string[];
   timeoutMs?: number;
+  attachments?: RouterAttachment[];
   /** @deprecated Use workspaceDir, targetFiles and an application-supplied prompt. */
   localSlide?: { projectDir: string; id: string };
 };

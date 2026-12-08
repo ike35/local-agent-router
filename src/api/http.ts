@@ -1,6 +1,6 @@
 import type http from 'node:http';
 
-export function readJsonBody<T>(req: http.IncomingMessage, maxBytes = 1024 * 1024): Promise<T> {
+export function readJsonBody<T>(req: http.IncomingMessage, maxBytes = 32 * 1024 * 1024): Promise<T> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
