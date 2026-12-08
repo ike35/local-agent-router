@@ -7,7 +7,14 @@
     <title>Local Agent Router · Connection Test</title>
     <style>
       :root {
-        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-family:
+          Inter,
+          ui-sans-serif,
+          system-ui,
+          -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
         color: #222;
         background: #f5f5f3;
         font-synthesis: none;
@@ -20,54 +27,307 @@
         --red: #bf3c37;
       }
       @media (prefers-color-scheme: dark) {
-        :root { color: #f2f2ef; background: #171816; --surface: #20211f; --line: #363733; --muted: #a6a7a1; --soft: #292a27; --green: #5bd38e; --red: #ff8178; }
+        :root {
+          color: #f2f2ef;
+          background: #171816;
+          --surface: #20211f;
+          --line: #363733;
+          --muted: #a6a7a1;
+          --soft: #292a27;
+          --green: #5bd38e;
+          --red: #ff8178;
+        }
       }
-      * { box-sizing: border-box; }
-      body { margin: 0; min-height: 100vh; }
-      main { width: min(760px, calc(100% - 32px)); margin: 0 auto; padding: 42px 0 64px; }
-      header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 26px; }
-      h1 { margin: 0; font-size: 25px; letter-spacing: -0.04em; }
-      .eyebrow { margin-bottom: 8px; color: var(--muted); font: 600 10px/1.3 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .12em; text-transform: uppercase; }
-      .subtitle { margin: 8px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
-      .local-pill { flex: none; display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 7px 10px; color: var(--muted); font-size: 11px; }
-      .dot { width: 7px; height: 7px; border-radius: 50%; background: #a4a59e; }
-      .dot.online { background: #22a05c; box-shadow: 0 0 0 3px #22a05c22; }
-      .dot.error { background: #d44c45; }
-      section { margin-top: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); padding: 19px; box-shadow: 0 1px 2px #00000008; }
-      .section-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
-      h2 { margin: 0; font-size: 14px; letter-spacing: -.01em; }
-      .section-note { margin: 4px 0 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
-      .field { display: grid; gap: 6px; margin-top: 13px; }
-      label { color: var(--muted); font-size: 11px; }
-      input, select, textarea { width: 100%; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: inherit; padding: 9px 10px; font: inherit; font-size: 12px; outline: none; }
-      input:focus, select:focus, textarea:focus { border-color: #85867e; box-shadow: 0 0 0 3px #88888818; }
-      textarea { min-height: 86px; resize: vertical; line-height: 1.5; }
-      .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-      button { border: 0; border-radius: 6px; background: #222; color: white; padding: 9px 13px; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; transition: opacity .15s ease; }
-      @media (prefers-color-scheme: dark) { button { color: #151614; background: #efefeb; } }
-      button:hover { opacity: .84; }
-      button:disabled { opacity: .45; cursor: wait; }
-      button.secondary { border: 1px solid var(--line); background: transparent; color: inherit; }
-      .connect-row { display: flex; justify-content: flex-end; margin-top: 14px; }
-      .feedback { display: none; margin-top: 12px; border-radius: 6px; padding: 9px 11px; font-size: 11px; line-height: 1.5; }
-      .feedback.show { display: block; }
-      .feedback.ok { color: var(--green); background: color-mix(in srgb, var(--green) 9%, transparent); }
-      .feedback.error { color: var(--red); background: color-mix(in srgb, var(--red) 9%, transparent); }
-      .agents { display: grid; gap: 8px; }
-      .agent { display: flex; align-items: center; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 7px; padding: 10px 11px; }
-      .agent-name { font-size: 12px; font-weight: 600; }
-      .agent-command { margin-top: 3px; color: var(--muted); font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .agent-state { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 10px; }
-      .agent-state.ready { color: var(--green); }
-      .agent-state .dot { width: 6px; height: 6px; }
-      .workspace { overflow-wrap: anywhere; border-radius: 6px; background: var(--soft); padding: 9px 10px; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .result { display: none; margin-top: 13px; border: 1px solid var(--line); border-radius: 7px; padding: 12px; }
-      .result.show { display: block; }
-      .result-title { margin-bottom: 8px; font-size: 11px; font-weight: 650; }
-      pre { max-height: 280px; overflow: auto; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--muted); font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
-      .hidden { display: none !important; }
-      footer { margin-top: 18px; color: var(--muted); font-size: 10px; line-height: 1.6; }
-      @media (max-width: 560px) { main { padding-top: 28px; } header { gap: 10px; } h1 { font-size: 21px; } .row { grid-template-columns: 1fr; gap: 0; } section { padding: 15px; } }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+      }
+      main {
+        width: min(760px, calc(100% - 32px));
+        margin: 0 auto;
+        padding: 42px 0 64px;
+      }
+      header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 24px;
+        margin-bottom: 26px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 25px;
+        letter-spacing: -0.04em;
+      }
+      .eyebrow {
+        margin-bottom: 8px;
+        color: var(--muted);
+        font:
+          600 10px/1.3 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+      .subtitle {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      .local-pill {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        padding: 7px 10px;
+        color: var(--muted);
+        font-size: 11px;
+      }
+      .dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #a4a59e;
+      }
+      .dot.online {
+        background: #22a05c;
+        box-shadow: 0 0 0 3px #22a05c22;
+      }
+      .dot.error {
+        background: #d44c45;
+      }
+      section {
+        margin-top: 14px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--surface);
+        padding: 19px;
+        box-shadow: 0 1px 2px #00000008;
+      }
+      .section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 16px;
+      }
+      h2 {
+        margin: 0;
+        font-size: 14px;
+        letter-spacing: -0.01em;
+      }
+      .section-note {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .field {
+        display: grid;
+        gap: 6px;
+        margin-top: 13px;
+      }
+      label {
+        color: var(--muted);
+        font-size: 11px;
+      }
+      input,
+      select,
+      textarea {
+        width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: var(--surface);
+        color: inherit;
+        padding: 9px 10px;
+        font: inherit;
+        font-size: 12px;
+        outline: none;
+      }
+      input:focus,
+      select:focus,
+      textarea:focus {
+        border-color: #85867e;
+        box-shadow: 0 0 0 3px #88888818;
+      }
+      textarea {
+        min-height: 86px;
+        resize: vertical;
+        line-height: 1.5;
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      button {
+        border: 0;
+        border-radius: 6px;
+        background: #222;
+        color: white;
+        padding: 9px 13px;
+        font: inherit;
+        font-size: 11px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: opacity 0.15s ease;
+      }
+      @media (prefers-color-scheme: dark) {
+        button {
+          color: #151614;
+          background: #efefeb;
+        }
+      }
+      button:hover {
+        opacity: 0.84;
+      }
+      button:disabled {
+        opacity: 0.45;
+        cursor: wait;
+      }
+      button.secondary {
+        border: 1px solid var(--line);
+        background: transparent;
+        color: inherit;
+      }
+      .connect-row {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 14px;
+      }
+      .feedback {
+        display: none;
+        margin-top: 12px;
+        border-radius: 6px;
+        padding: 9px 11px;
+        font-size: 11px;
+        line-height: 1.5;
+      }
+      .feedback.show {
+        display: block;
+      }
+      .feedback.ok {
+        color: var(--green);
+        background: color-mix(in srgb, var(--green) 9%, transparent);
+      }
+      .feedback.error {
+        color: var(--red);
+        background: color-mix(in srgb, var(--red) 9%, transparent);
+      }
+      .agents {
+        display: grid;
+        gap: 8px;
+      }
+      .agent {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 10px 11px;
+      }
+      .agent-name {
+        font-size: 12px;
+        font-weight: 600;
+      }
+      .agent-command {
+        margin-top: 3px;
+        color: var(--muted);
+        font:
+          10px ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .agent-state {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .agent-state.ready {
+        color: var(--green);
+      }
+      .agent-state .dot {
+        width: 6px;
+        height: 6px;
+      }
+      .workspace {
+        overflow-wrap: anywhere;
+        border-radius: 6px;
+        background: var(--soft);
+        padding: 9px 10px;
+        color: var(--muted);
+        font:
+          10px/1.5 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .result {
+        display: none;
+        margin-top: 13px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        padding: 12px;
+      }
+      .result.show {
+        display: block;
+      }
+      .result-title {
+        margin-bottom: 8px;
+        font-size: 11px;
+        font-weight: 650;
+      }
+      pre {
+        max-height: 280px;
+        overflow: auto;
+        margin: 0;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        color: var(--muted);
+        font:
+          11px/1.55 ui-monospace,
+          SFMono-Regular,
+          Menlo,
+          monospace;
+      }
+      .hidden {
+        display: none !important;
+      }
+      footer {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 10px;
+        line-height: 1.6;
+      }
+      @media (max-width: 560px) {
+        main {
+          padding-top: 28px;
+        }
+        header {
+          gap: 10px;
+        }
+        h1 {
+          font-size: 21px;
+        }
+        .row {
+          grid-template-columns: 1fr;
+          gap: 0;
+        }
+        section {
+          padding: 15px;
+        }
+      }
     </style>
   </head>
   <body>
@@ -78,25 +338,42 @@
           <h1>Local Agent Router</h1>
           <p class="subtitle">Check your local connection and try an installed agent.</p>
         </div>
-        <div class="local-pill"><span id="topDot" class="dot"></span><span id="topStatus">Not connected</span></div>
+        <div class="local-pill">
+          <span id="topDot" class="dot"></span><span id="topStatus">Not connected</span>
+        </div>
       </header>
 
       <section>
         <div class="section-head">
           <div>
             <h2>Local Agent Router</h2>
-            <p class="section-note">Use the same URL and pairing token you enter in Open Studio Settings.</p>
+            <p class="section-note">
+              Enter the router URL and the pairing token printed when it starts.
+            </p>
           </div>
         </div>
         <div class="field">
           <label for="routerUrl">Router URL</label>
-          <input id="routerUrl" value="http://127.0.0.1:25280" autocomplete="url" spellcheck="false" />
+          <input
+            id="routerUrl"
+            value="http://127.0.0.1:25280"
+            autocomplete="url"
+            spellcheck="false"
+          />
         </div>
         <div class="field">
           <label for="pairingToken">Pairing Token</label>
-          <input id="pairingToken" type="password" placeholder="Paste the token printed by the router" autocomplete="off" spellcheck="false" />
+          <input
+            id="pairingToken"
+            type="password"
+            placeholder="Paste the token printed by the router"
+            autocomplete="off"
+            spellcheck="false"
+          />
         </div>
-        <div class="connect-row"><button id="connectBtn" type="button">Test Connection</button></div>
+        <div class="connect-row">
+          <button id="connectBtn" type="button">Test Connection</button>
+        </div>
         <div id="connectFeedback" class="feedback" role="status" aria-live="polite"></div>
       </section>
 
@@ -113,22 +390,54 @@
       </section>
 
       <section id="promptSection" class="hidden">
-        <div class="section-head"><div><h2>Test an Agent</h2><p class="section-note">The prompt runs on your selected agent in the workspace above.</p></div></div>
-        <div class="row">
-          <div class="field"><label for="provider">Agent</label><select id="provider"></select></div>
-          <div class="field"><label for="model">Model</label><select id="model"></select></div>
+        <div class="section-head">
+          <div>
+            <h2>Test an Agent</h2>
+            <p class="section-note">
+              The prompt runs on your selected agent in the workspace above.
+            </p>
+          </div>
         </div>
         <div class="row">
-          <div class="field"><label for="effort">Reasoning Effort</label><select id="effort"></select></div>
-          <div class="field"><label for="permissionMode">Permission Mode</label><select id="permissionMode"><option value="supervised">Supervised</option><option value="acceptEdits">Accept Edits</option><option value="auto">Full Auto</option></select></div>
+          <div class="field">
+            <label for="provider">Agent</label
+            ><select id="provider"></select>
+          </div>
+          <div class="field">
+            <label for="model">Model</label
+            ><select id="model"></select>
+          </div>
         </div>
-        <div class="field"><label for="prompt">Test Prompt</label><textarea id="prompt">Reply with exactly: Router connection works.</textarea></div>
+        <div class="row">
+          <div class="field">
+            <label for="effort">Reasoning Effort</label
+            ><select id="effort"></select>
+          </div>
+          <div class="field">
+            <label for="permissionMode">Permission Mode</label
+            ><select id="permissionMode">
+              <option value="supervised">Supervised</option>
+              <option value="acceptEdits">Accept Edits</option>
+              <option value="auto">Full Auto</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="prompt">Test Prompt</label
+          ><textarea id="prompt">Reply with exactly: Router connection works.</textarea>
+        </div>
         <div class="connect-row"><button id="runBtn" type="button">Run Test Prompt</button></div>
         <div id="runFeedback" class="feedback" role="status" aria-live="polite"></div>
-        <div id="result" class="result"><div id="resultTitle" class="result-title"></div><pre id="resultText"></pre></div>
+        <div id="result" class="result">
+          <div id="resultTitle" class="result-title"></div>
+          <pre id="resultText"></pre>
+        </div>
       </section>
 
-      <footer>The pairing token stays in this tab's memory and is not saved. Test prompts are sent to the selected local AI CLI.</footer>
+      <footer>
+        The pairing token stays in this tab's memory and is not saved. Test prompts are sent to the
+        selected local AI CLI.
+      </footer>
     </main>
     <script>
       const $ = (id) => document.getElementById(id);
@@ -224,7 +533,8 @@
           latestHealth = data;
           setTopStatus(true, 'Router Online');
           setFeedback($('connectFeedback'), 'Connection successful.', 'ok');
-          $('workspace').textContent = `Workspace: ${data.workspaceDir} · Router version ${data.version}`;
+          $('workspace').textContent =
+            `Workspace: ${data.workspaceDir} · Router version ${data.version}`;
           renderAgents(data.providers ?? []);
           $('statusSection').classList.remove('hidden');
           $('promptSection').classList.remove('hidden');
@@ -233,7 +543,11 @@
           setTopStatus(false, 'Connection failed');
           $('statusSection').classList.add('hidden');
           $('promptSection').classList.add('hidden');
-          setFeedback($('connectFeedback'), error instanceof Error ? error.message : 'Could not connect to router.', 'error');
+          setFeedback(
+            $('connectFeedback'),
+            error instanceof Error ? error.message : 'Could not connect to router.',
+            'error',
+          );
         } finally {
           button.disabled = false;
           button.textContent = 'Test Connection';
@@ -265,12 +579,24 @@
           const data = await response.json().catch(() => ({}));
           if (!response.ok) throw new Error(data.error || `Router returned ${response.status}`);
           const ok = Boolean(data.ok);
-          setFeedback($('runFeedback'), ok ? `Completed in ${data.durationMs} ms.` : `Agent exited with code ${data.exitCode}.`, ok ? 'ok' : 'error');
-          $('resultTitle').textContent = `${ok ? 'Agent response' : 'Agent output'} · ${data.provider}`;
-          $('resultText').textContent = [data.stdout, data.stderr ? `\nError output:\n${data.stderr}` : ''].join('');
+          setFeedback(
+            $('runFeedback'),
+            ok ? `Completed in ${data.durationMs} ms.` : `Agent exited with code ${data.exitCode}.`,
+            ok ? 'ok' : 'error',
+          );
+          $('resultTitle').textContent =
+            `${ok ? 'Agent response' : 'Agent output'} · ${data.provider}`;
+          $('resultText').textContent = [
+            data.stdout,
+            data.stderr ? `\nError output:\n${data.stderr}` : '',
+          ].join('');
           $('result').classList.add('show');
         } catch (error) {
-          setFeedback($('runFeedback'), error instanceof Error ? error.message : 'The prompt failed.', 'error');
+          setFeedback(
+            $('runFeedback'),
+            error instanceof Error ? error.message : 'The prompt failed.',
+            'error',
+          );
         } finally {
           button.disabled = false;
           button.textContent = 'Run Test Prompt';
@@ -281,8 +607,12 @@
       $('refreshBtn').addEventListener('click', testConnection);
       $('runBtn').addEventListener('click', runPrompt);
       $('provider').addEventListener('change', updateModels);
-      $('routerUrl').addEventListener('keydown', (event) => { if (event.key === 'Enter') testConnection(); });
-      $('pairingToken').addEventListener('keydown', (event) => { if (event.key === 'Enter') testConnection(); });
+      $('routerUrl').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') testConnection();
+      });
+      $('pairingToken').addEventListener('keydown', (event) => {
+        if (event.key === 'Enter') testConnection();
+      });
     </script>
   </body>
 </html>

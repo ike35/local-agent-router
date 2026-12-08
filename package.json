@@ -1,7 +1,7 @@
 {
   "name": "local-agent-router",
   "version": "0.1.0",
-  "description": "Local companion router for connecting Open Studio to locally installed AI coding agents",
+  "description": "A local HTTP bridge for running installed AI coding agents from any application",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -11,19 +11,32 @@
   "bugs": {
     "url": "https://github.com/ike35/local-agent-router/issues"
   },
-  "keywords": ["open-studio", "local-agent", "claude-code", "codex", "antigravity", "router"],
+  "keywords": [
+    "local-agent",
+    "ai-agent",
+    "http-api",
+    "claude-code",
+    "codex",
+    "antigravity",
+    "router"
+  ],
   "private": false,
   "type": "module",
   "engines": {
     "node": ">=22.6.0"
   },
   "scripts": {
-    "start": "node --experimental-strip-types src/server.ts",
+    "start": "node --experimental-strip-types src/cli.ts",
     "example": "node examples/quick-start.mjs",
-    "typecheck": "tsc --noEmit"
+    "example:background": "node examples/background-task.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "prettier": "3.6.2",
     "typescript": "^5.8.3"
   }
 }

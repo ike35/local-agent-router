@@ -1,5 +1,7 @@
-const baseUrl = (process.env.LOCAL_AGENT_ROUTER_URL || 'http://127.0.0.1:25280')
-  .replace(/\/+$/, '');
+const baseUrl = (process.env.LOCAL_AGENT_ROUTER_URL || 'http://127.0.0.1:25280').replace(
+  /\/+$/,
+  '',
+);
 const token = process.env.LOCAL_AGENT_ROUTER_TOKEN;
 
 if (!token) {

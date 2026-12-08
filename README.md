@@ -1,29 +1,22 @@
 # Local Agent Router
 
-**Connect Open Studio to AI coding agents already installed on your computer.**
+**Run your installed AI coding agents through a local HTTP API.**
 
-Local Agent Router is a small local server that lets [Open Studio](https://open-studio.cc) send a task to your own Claude Code, OpenAI Codex CLI, or Antigravity CLI. Your agent runs on your computer, using its own installation and sign-in.
-
-It is a **local agent bridge**, not a hosted AI service or a general model API proxy. You bring the agent CLI and its account.
-
-## How it works
+Connect a desktop app, browser client, editor, script, or development tool to Claude Code, OpenAI Codex CLI, or Antigravity CLI. The router uses each CLI's existing installation and sign-in, and executes tasks on the computer running the router.
 
 ```text
-Open Studio in your browser  ──HTTP on your computer──▶  Local Agent Router  ──▶  Your installed agent CLI
-                                                         127.0.0.1
+Your application  ── local HTTP ──▶  Local Agent Router  ──▶  Installed agent CLI
+                                      127.0.0.1
 ```
 
-The router listens on loopback (`127.0.0.1`). Open Studio talks directly to it from your browser; prompts are not relayed through an Open Studio application server by this router.
+The router provides provider discovery, one-shot requests, background jobs, cancellation, and optional file change tracking. Application-specific instructions are supplied by the caller, either in the prompt or through the saved-instructions API. Workspaces do not need a particular framework, package name, directory layout, or even a `package.json`.
 
 ## Requirements
 
-- Node.js 22.6 or newer
-- One or more supported agent CLIs installed and signed in:
-  - [Claude Code](https://code.claude.com/docs/en/overview) — command: `claude`
-  - [OpenAI Codex CLI](https://github.com/openai/codex) — command: `codex`
-  - [Google Antigravity CLI](https://antigravity.google/docs/cli/tutorial/) — command: `agy`
+- Node.js 22.6 or newer.
+- At least one supported CLI installed and signed in: `claude`, `codex`, or `agy`.
 
-Follow each provider's official setup instructions to install and sign in. Router only detects commands available on your `PATH`; you do not need to install every agent.
+The router detects commands available on its `PATH`. You do not need to install every provider.
 
 ## Quick start
 
@@ -34,112 +27,196 @@ npm ci
 npm start
 ```
 
-The router starts two local services:
+Default endpoints:
 
 - API: `http://127.0.0.1:25280`
 - Connection test page: `http://127.0.0.1:25281`
 
-On first start, it creates `~/.open-studio/router.json` with a random pairing token and a default workspace at `~/OpenWorkspace`. The token is printed in the terminal so you can paste it into Open Studio or the test page. Treat it like a password and do not share it.
+On first start, the router creates `~/.local-agent-router/config.json` with a random pairing token and `~/AgentWorkspace` as the default working directory. The token is printed in the local terminal. Pass it in the `X-Router-Token` header on every API request.
 
-To use another workspace, stop the router, edit `workspaceDir` in `~/.open-studio/router.json`, and restart it. The router creates the directory if it does not exist.
+The test page accepts the router URL and token, shows available providers and models, and can run a test prompt. It keeps the token in the current tab's memory only.
 
-## Connect to Open Studio
+## Configuration
 
-1. Keep `npm start` running on your computer.
-2. Open [Open Studio](https://open-studio.cc) and sign in.
-3. Go to **Settings → Local Agent Router**.
-4. Enter `http://127.0.0.1:25280` as the Router URL.
-5. Paste the pairing token printed in the router terminal.
-6. Select an agent that shows **Ready**, then choose **Test Connection**.
+A configuration file contains:
 
-You can also open `http://127.0.0.1:25281` to use the standalone test page. It has the same connection settings, shows detected agents and models, and can run a test prompt. The page keeps the token in the current tab's memory only; it does not save it to browser storage.
+```json
+{
+  "pairingToken": "your-existing-pairing-token",
+  "workspaceDir": "/absolute/path/to/workspace",
+  "allowedOrigins": ["https://your-app.example"]
+}
+```
 
-## Connect from your own Node.js app
+Local browser origins (`localhost`, `127.0.0.1`, and `::1`) are supported by default. Add the exact origins of hosted browser clients to `allowedOrigins`. A pattern such as `https://*.example.com` permits subdomains. Requests still require the pairing token. Server-side clients do not need an origin entry.
 
-The API is a small HTTP interface. This runnable example checks the router, picks the first installed agent, sends a supervised test prompt, and prints the result.
+| Environment variable                 | Default                 | Purpose                                                     |
+| ------------------------------------ | ----------------------- | ----------------------------------------------------------- |
+| `LOCAL_AGENT_ROUTER_PORT`            | `25280`                 | API port                                                    |
+| `LOCAL_AGENT_ROUTER_TEST_UI_PORT`    | `25281`                 | Connection test page port                                   |
+| `LOCAL_AGENT_ROUTER_TIMEOUT_MS`      | `300000`                | Default CLI timeout; `0` disables it                        |
+| `LOCAL_AGENT_ROUTER_CONFIG_DIR`      | `~/.local-agent-router` | Configuration and persisted job directory                   |
+| `LOCAL_AGENT_ROUTER_ALLOWED_ORIGINS` | Configuration file      | Comma-separated browser origins; overrides `allowedOrigins` |
 
-Set the token in your environment without committing it to your project, then run the sample. The sample sends a real prompt to your selected CLI and may use its account quota or incur API charges, depending on that provider's terms:
+Restart the router after changing configuration or environment variables. Explicit configuration directories use their own settings and do not import settings from other applications.
+
+## HTTP API
+
+Every request requires:
+
+```http
+X-Router-Token: <pairing token>
+```
+
+Requests with a JSON body also require `Content-Type: application/json`.
+
+| Endpoint                               | Purpose                                                |
+| -------------------------------------- | ------------------------------------------------------ |
+| `GET /health`                          | Detect providers, models and the default workspace     |
+| `POST /run`                            | Execute a request and wait for the result              |
+| `POST /runs`                           | Start a background job and return HTTP 202 immediately |
+| `GET /runs/:id`                        | Retrieve a job's status and result                     |
+| `GET /runs?scope=...&workspaceDir=...` | Retrieve the latest job for a scope and workspace      |
+| `POST /runs/:id/stop`                  | Abort an active background job                         |
+| `PUT /instructions/:id`                | Save caller-supplied reusable instructions             |
+| `GET /instructions/:id`                | Read saved instructions                                |
+| `DELETE /instructions/:id`             | Remove saved instructions                              |
+
+### Request fields
+
+Both execution endpoints accept:
+
+| Field            | Required    | Purpose                                                      |
+| ---------------- | ----------- | ------------------------------------------------------------ |
+| `provider`       | Yes         | `claude`, `codex`, or `agy`                                  |
+| `prompt`         | Yes         | Task for the selected CLI                                    |
+| `instructionId`  | No          | ID of caller-supplied instructions to prepend to the task    |
+| `workspaceDir`   | No          | Absolute working directory; defaults to configured workspace |
+| `model`          | No          | Provider model ID, as reported by `/health`                  |
+| `effort`         | No          | `minimal`, `low`, `medium`, `high`, `xhigh`, or `max`        |
+| `permissionMode` | Recommended | `supervised`, `acceptEdits`, or `auto`                       |
+| `promptLanguage` | No          | Response language hint, such as `en` or `zh-TW`              |
+| `targetFiles`    | No          | Up to 100 workspace-relative files to check for changes      |
+| `timeoutMs`      | No          | Request timeout in milliseconds; `0` disables it             |
+
+Always pass `permissionMode` explicitly. Omitting it preserves the existing automatic permission behavior. The router passes the requested mode to the provider; background requests do not automatically gain edit permissions.
+
+`targetFiles` can include files that do not exist yet. Path traversal and symlinks escaping the workspace are rejected. This field tracks changes; it does not restrict the CLI's access to other files. The provider's sandbox and permission mode control that access.
+
+### One-shot requests
+
+`POST /run` waits for the CLI to finish, then returns `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. Providers may also return tool `steps`. If `targetFiles` was supplied, `changedFiles` lists the relative paths whose contents changed, including created or deleted files.
+
+A CLI failure can return HTTP 200 with `ok: false`. Invalid requests, authentication failures and process errors use non-200 status codes.
+
+### Background jobs
+
+`POST /runs` accepts the common fields plus:
+
+| Field         | Required | Purpose                                                                                   |
+| ------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `scope`       | No       | Caller-defined key, such as `report/monthly` or `project/build`; defaults to a unique key |
+| `sessionId`   | No       | Caller-defined conversation or session identifier                                         |
+| `displayText` | No       | Short request label; defaults to the first 200 prompt characters                          |
+
+Example:
+
+```json
+{
+  "provider": "codex",
+  "prompt": "Update the report one section at a time, keeping it readable after each save.",
+  "workspaceDir": "/absolute/path/to/project",
+  "targetFiles": ["reports/monthly.md"],
+  "scope": "report/monthly",
+  "permissionMode": "auto",
+  "timeoutMs": 0
+}
+```
+
+The response contains a job `id`, canonical `workspaceDir`, `scope`, `provider`, `createdAt`, and `status`. Statuses are `running`, `completed`, and `failed`. A finished job includes its execution `result`.
+
+Only one running job is allowed for a given workspace and scope. Different workspaces can use the same scope independently. Use the scope lookup endpoint after a browser reload to recover an existing job instead of starting it again.
+
+The router owns background tasks after acceptance: disconnecting the HTTP client does not stop them. Jobs are saved in `~/.local-agent-router/runs.json`; up to 40 finished jobs are retained, alongside active jobs. A Router restart marks interrupted jobs failed and does not automatically rerun them.
+
+### Saved instructions
+
+Register your application's instructions once, or update them when they change:
+
+```ts
+await client.saveInstructions('my-app/report-writer', 'Write each report section separately.');
+const job = await client.startRun({
+  provider: 'codex',
+  instructionId: 'my-app/report-writer',
+  prompt: 'Write this month’s report.',
+  scope: 'report/monthly',
+  permissionMode: 'auto',
+});
+```
+
+The HTTP equivalent is `PUT /instructions/my-app%2Freport-writer` with a JSON body `{ "text": "..." }`. IDs can contain `/` when URL-encoded. Instruction endpoints require the same pairing token as execution requests.
+
+Saved instructions live in `~/.local-agent-router/instructions.json`. Each accepted background job stores its complete prepared request privately in `runs.json`, including the instruction text used for that job. Later instruction changes do not alter an active job. Request snapshots are not included in job API responses.
+
+No product-specific prompt is built into the Router. The executing user and authorized local clients can inspect the received instructions.
+
+## Node.js and TypeScript clients
 
 ```sh
 export LOCAL_AGENT_ROUTER_TOKEN="your-pairing-token"
 npm run example
+npm run example:background
 ```
 
-In PowerShell:
+These examples execute real CLI requests and use the selected provider's account. `LOCAL_AGENT_ROUTER_URL` optionally overrides the default API URL. Run them on the same computer as the router; `127.0.0.1` refers to the machine making the request.
 
-```powershell
-$env:LOCAL_AGENT_ROUTER_TOKEN = "your-pairing-token"
-npm run example
-```
+See [`examples/quick-start.mjs`](examples/quick-start.mjs) and [`examples/background-task.mjs`](examples/background-task.mjs). TypeScript applications can use `AgentRouterClient` from `src/client.ts` and request/response types from `src/protocol.ts`. This repository is not currently published as an npm package.
 
-Run the Node.js app on the **same computer** as the router; `127.0.0.1` always means the machine making the request. `LOCAL_AGENT_ROUTER_URL` is optional and defaults to `http://127.0.0.1:25280`. A hosted server cannot use this address to reach a user's computer.
+## Open Studio integration and compatibility
 
-The complete runnable sample is [`examples/quick-start.mjs`](examples/quick-start.mjs). It uses Node's built-in `fetch` and requires no extra packages. Keep the pairing token in a server-side environment variable; do not embed it in a public website's frontend code.
-For TypeScript projects, `src/client.ts` exports `AgentRouterClient`, and `src/protocol.ts` exports the request and response types. This repository is not currently published as an npm package.
+[Open Studio](https://open-studio.cc) is one client of this API. To connect a fresh install, add `https://open-studio.cc` to `allowedOrigins`, then enter the Router URL and pairing token in Open Studio's Local Agent Router settings.
 
-## HTTP API
+Current Open Studio registers its own slide instructions and uses the generic instruction ID, workspace, scope, tracked-file and timeout fields. It handles canvas updates itself.
 
-Every request must include the pairing token:
+Existing installations migrate automatically on first startup with the default configuration directory:
 
-```http
-X-Router-Token: <your pairing token>
-```
-
-### `GET /health`
-
-Returns router version, configured working directory, and detected agents with model options.
-
-### `POST /run`
-
-Request fields:
-
-| Field | Required | Description |
-| --- | --- | --- |
-| `provider` | Yes | `claude`, `codex`, or `agy` |
-| `prompt` | Yes | Task to send to the selected CLI |
-| `model` | No | Model ID reported by `/health` |
-| `effort` | No | `minimal`, `low`, `medium`, `high`, `xhigh`, or `max` |
-| `permissionMode` | Recommended | `supervised`, `acceptEdits`, or `auto` |
-| `promptLanguage` | No | Response language hint, such as `en` or `zh-TW` |
-
-Always pass `permissionMode` explicitly. If omitted, the current router uses the CLI's automatic permission mode.
-
-Successful HTTP responses contain `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. A CLI that exits unsuccessfully can still return HTTP 200 with `ok: false`; connection, validation, and process errors use non-200 status codes.
+- `~/.open-studio/router.json` is copied into the new configuration format, preserving the pairing token and workspace.
+- Existing browser origins and saved jobs are preserved. The old files are left intact.
+- `OPEN_STUDIO_ROUTER_PORT`, `OPEN_STUDIO_ROUTER_TEST_UI_PORT`, and `OPEN_STUDIO_ROUTER_TIMEOUT_MS` remain aliases. The `LOCAL_AGENT_ROUTER_*` names take precedence.
+- Older `localSlide` requests, `findSlideRun`, and `documentChanged` responses remain supported. The adapter lives in `src/compat/open-studio.ts` and only translates legacy fields. It preserves the supplied prompt unchanged; clients must provide their own authoring instructions.
 
 ## Security and permissions
 
-- The API and test page bind to `127.0.0.1`, not a public network interface.
-- Requests require a random pairing token stored in `~/.open-studio/router.json`; the file is restricted to the current user where the operating system supports file modes. The token is printed at startup, so do not share terminal screenshots or logs containing it.
-- Browser CORS allows Open Studio domains, Cloudflare `workers.dev` subdomains, and local development origins. Other browser apps cannot call the API directly by default; the Node.js example does not use browser CORS.
-- The router passes prompts to the selected agent CLI. That CLI may send prompt content to its provider according to the provider account and settings; review that provider's data terms.
-- `workspaceDir` sets the CLI's working directory; it is **not an operating-system sandbox**. The selected CLI's own permissions determine what it can read or change.
-- `acceptEdits` and `auto` can permit file changes. Use a workspace you trust, start with `supervised`, and review the permissions of your chosen CLI.
-- The router starts the CLI with the current process environment. Keep sensitive environment variables out of the shell where you launch it when possible.
-- Prompt text is not written to router logs. The log records the prompt length and run metadata.
+- The API and test page bind to loopback, not a public network interface.
+- Pairing configuration and saved jobs are restricted to the current user where file modes are supported. Do not commit tokens, prompts, or job history to your repository.
+- Browser origins must be local or explicitly allowed; every API request still needs a valid token. Do not embed a private pairing token in a public website's source.
+- Tasks run through the selected CLI. That CLI may send task content to its provider according to its account settings and terms.
+- A working directory is not an operating-system sandbox. Review the CLI's own permissions before allowing edits.
+- The CLI inherits the router process environment. Avoid exposing unrelated secrets through that environment.
+- Request prompts are not printed to Router logs. Background request snapshots, labels, results and caller-supplied instructions are persisted locally for recovery.
 
 ## Troubleshooting
 
-- **Router Offline:** make sure `npm start` is still running. Confirm the URL and pairing token, then test the connection again.
-- **An agent says Not detected:** install and sign in to that CLI, confirm its command is on `PATH` in the same terminal, then restart the router.
-- **A port is already in use:** choose unused ports with `OPEN_STUDIO_ROUTER_PORT` and `OPEN_STUDIO_ROUTER_TEST_UI_PORT`, then use the new API URL in Open Studio and the test page.
-- **The test prompt fails:** check the CLI's own sign-in and usage limits. Try its command directly in a terminal before retrying through the router.
+- **Offline:** confirm `npm start` is running and the URL and pairing token match.
+- **Provider not detected:** install and sign in to its CLI, check its command on the router's `PATH`, then restart.
+- **Origin not allowed:** add the browser application's origin to `allowedOrigins` and restart.
+- **Port in use:** change the API and test-page port variables, then update the client URL.
+- **CLI request fails:** check the CLI's sign-in and usage limits, and test it directly in the same environment.
 
-## Configuration
+## Project structure
 
-| Environment variable | Default | Description |
-| --- | --- | --- |
-| `OPEN_STUDIO_ROUTER_PORT` | `25280` | API port |
-| `OPEN_STUDIO_ROUTER_TEST_UI_PORT` | `25281` | Test page port |
-| `OPEN_STUDIO_ROUTER_TIMEOUT_MS` | `300000` | Maximum CLI run duration in milliseconds |
+Code is grouped by responsibility under `src/api`, `src/client`, `src/config`, `src/providers`, `src/runtime`, `src/storage` and `src/compat`. Tests, examples, documentation and the test page have separate top-level directories. See [Architecture](docs/architecture.md) for the layout and instruction lifecycle.
 
 ## Development
 
 ```sh
 npm ci
 npm run typecheck
+npm test
+npm run format:check
 npm start
 ```
 
 ## License
 
-This project is licensed under the [MIT License](LICENSE).
+[MIT](LICENSE).

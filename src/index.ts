@@ -1,4 +1,4 @@
-export { AgentRouterClient } from './client.ts';
+export { AgentRouterClient } from './client/client.ts';
 export {
   AGENT_EFFORTS,
   AGENT_PROVIDER_IDS,
@@ -11,5 +11,8 @@ export {
   type RouterProviderStatus,
   type RouterRunRequest,
   type RouterRunResponse,
+  type RouterStartRunRequest,
+  type RouterRunJob,
+  type RouterInstructions,
   type RouterSettings,
-} from './protocol.ts';
+} from './client/protocol.ts';
