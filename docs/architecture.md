@@ -47,11 +47,9 @@ Instruction text is data in the user's private `instructions.json`, not a templa
 
 A restart preserves saved instructions and finished jobs. Previously running jobs are marked failed, rather than replayed automatically.
 
-## Open Studio
+## Legacy clients
 
-Open Studio supplies its own slide instructions through the generic instructions API. It also supplies the workspace, tracked files, scope and timeout, and independently watches files to update its canvas.
-
-The legacy adapter translates older Slide request fields and lookup parameters. It preserves the caller's prompt unchanged and contains no built-in slide-authoring template. Older clients that depended on a Router-supplied template should update to send their complete instructions.
+Compatibility adapters translate older request fields and lookup parameters into the generic API. They preserve the caller's prompt unchanged and contain no built-in authoring templates. Clients should supply their own complete instructions.
 
 ## Development checks
 

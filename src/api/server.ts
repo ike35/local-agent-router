@@ -1,4 +1,5 @@
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createInstructionStore } from '../storage/instruction-store.ts';
 import { handleInstructionRoute } from './instruction-routes.ts';
@@ -13,6 +14,12 @@ import { runCliCommand } from '../runtime/process.ts';
 import { prepareRequest } from '../runtime/request.ts';
 import { getProvidersStatus } from '../providers/catalog.ts';
 import { replyJson } from './http.ts';
+
+const routerVersion = (
+  JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as {
+    version: string;
+  }
+).version;
 
 export function createRouterServer(
   config: RouterLocalConfig,
@@ -67,7 +74,7 @@ export function createRouterServer(
       const providers = await getProvidersStatus();
       const body: RouterHealthResponse = {
         ok: true,
-        version: '0.1.0',
+        version: routerVersion,
         workspaceDir: config.workspaceDir,
         providers,
       };

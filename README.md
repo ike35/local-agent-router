@@ -70,17 +70,17 @@ X-Router-Token: <pairing token>
 
 Requests with a JSON body also require `Content-Type: application/json`.
 
-| Endpoint                               | Purpose                                                |
-| -------------------------------------- | ------------------------------------------------------ |
-| `GET /health`                          | Detect providers, models and the default workspace     |
-| `POST /run`                            | Execute a request and wait for the result              |
-| `POST /runs`                           | Start a background job and return HTTP 202 immediately |
-| `GET /runs/:id`                        | Retrieve a job's status and result                     |
-| `GET /runs?scope=...&workspaceDir=...` | Retrieve the latest job for a scope and workspace      |
-| `POST /runs/:id/stop`                  | Abort an active background job                         |
-| `PUT /instructions/:id`                | Save caller-supplied reusable instructions             |
-| `GET /instructions/:id`                | Read saved instructions                                |
-| `DELETE /instructions/:id`             | Remove saved instructions                              |
+| Endpoint                               | Purpose                                                             |
+| -------------------------------------- | ------------------------------------------------------------------- |
+| `GET /health`                          | Return the package version, providers, models and default workspace |
+| `POST /run`                            | Execute a request and wait for the result                           |
+| `POST /runs`                           | Start a background job and return HTTP 202 immediately              |
+| `GET /runs/:id`                        | Retrieve a job's status and result                                  |
+| `GET /runs?scope=...&workspaceDir=...` | Retrieve the latest job for a scope and workspace                   |
+| `POST /runs/:id/stop`                  | Abort an active background job                                      |
+| `PUT /instructions/:id`                | Save caller-supplied reusable instructions                          |
+| `GET /instructions/:id`                | Read saved instructions                                             |
+| `DELETE /instructions/:id`             | Remove saved instructions                                           |
 
 ### Request fields
 
@@ -172,18 +172,11 @@ These examples execute real CLI requests and use the selected provider's account
 
 See [`examples/quick-start.mjs`](examples/quick-start.mjs) and [`examples/background-task.mjs`](examples/background-task.mjs). TypeScript applications can use `AgentRouterClient` from `src/client.ts` and request/response types from `src/protocol.ts`. This repository is not currently published as an npm package.
 
-## Open Studio integration and compatibility
+## Compatibility
 
-[Open Studio](https://open-studio.cc) is one client of this API. To connect a fresh install, add `https://open-studio.cc` to `allowedOrigins`, then enter the Router URL and pairing token in Open Studio's Local Agent Router settings.
+New integrations should use the generic workspace, scope, tracked-file, timeout, and saved-instructions fields described above. Application-specific instructions and UI behavior belong to the calling application.
 
-Current Open Studio registers its own slide instructions and uses the generic instruction ID, workspace, scope, tracked-file and timeout fields. It handles canvas updates itself.
-
-Existing installations migrate automatically on first startup with the default configuration directory:
-
-- `~/.open-studio/router.json` is copied into the new configuration format, preserving the pairing token and workspace.
-- Existing browser origins and saved jobs are preserved. The old files are left intact.
-- `OPEN_STUDIO_ROUTER_PORT`, `OPEN_STUDIO_ROUTER_TEST_UI_PORT`, and `OPEN_STUDIO_ROUTER_TIMEOUT_MS` remain aliases. The `LOCAL_AGENT_ROUTER_*` names take precedence.
-- Older `localSlide` requests, `findSlideRun`, and `documentChanged` responses remain supported. The adapter lives in `src/compat/open-studio.ts` and only translates legacy fields. It preserves the supplied prompt unchanged; clients must provide their own authoring instructions.
+Compatibility adapters keep older configuration and request formats working without adding product-specific instructions to prompts. Existing configuration is migrated on first startup with the default configuration directory; the old files are left intact. Generic `LOCAL_AGENT_ROUTER_*` environment variables take precedence over legacy aliases.
 
 ## Security and permissions
 

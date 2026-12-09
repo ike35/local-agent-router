@@ -52,12 +52,16 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         const att = rawAttachments[i];
         if (!att || typeof att.dataBase64 !== 'string' || !att.dataBase64) continue;
         const rawName = typeof att.name === 'string' && att.name ? att.name : `attachment-${i + 1}`;
-        const safeName = path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, '_') || `attachment-${i + 1}`;
+        const safeName =
+          path.basename(rawName).replace(/[^a-zA-Z0-9._-]/g, '_') || `attachment-${i + 1}`;
         const filePath = path.join(runAttachmentsDir, `${i + 1}-${safeName}`);
         fs.writeFileSync(filePath, Buffer.from(att.dataBase64, 'base64'));
         savedAttachments.push({
           name: rawName,
-          mimeType: typeof att.mimeType === 'string' && att.mimeType ? att.mimeType : 'application/octet-stream',
+          mimeType:
+            typeof att.mimeType === 'string' && att.mimeType
+              ? att.mimeType
+              : 'application/octet-stream',
           filePath,
         });
       }
@@ -66,7 +70,9 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     const attachmentNote =
       savedAttachments.length > 0
         ? `\n\n[Attached binary files saved locally for inspection. Use your file-reading or multimodal tool to inspect them:\n${savedAttachments
-            .map((a) => `<attached_file name="${a.name}" type="${a.mimeType}" path="${a.filePath}" />`)
+            .map(
+              (a) => `<attached_file name="${a.name}" type="${a.mimeType}" path="${a.filePath}" />`,
+            )
             .join('\n')}\n]`
         : '';
 
