@@ -8,6 +8,7 @@ export function runCliCommand(
   cwd: string,
   timeoutMs = runtimeOptions().timeoutMs,
   signal?: AbortSignal,
+  onActivity?: (stream: 'stdout' | 'stderr') => void,
 ): Promise<{ exitCode: number | null; stdout: string; stderr: string; durationMs: number }> {
   const startedAt = Date.now();
   return new Promise((resolve, reject) => {
@@ -39,9 +40,11 @@ export function runCliCommand(
 
     child.stdout.on('data', (d: Buffer) => {
       stdout += d.toString('utf8');
+      onActivity?.('stdout');
     });
     child.stderr.on('data', (d: Buffer) => {
       stderr += d.toString('utf8');
+      onActivity?.('stderr');
     });
     child.on('error', (err) => {
       if (timer) clearTimeout(timer);

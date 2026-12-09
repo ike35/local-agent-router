@@ -13,7 +13,11 @@ let nextRunId = 1;
 
 export function createExecutor(config: RouterLocalConfig, runCommand = runCliCommand) {
   const DEFAULT_TIMEOUT_MS = runtimeOptions().timeoutMs;
-  return async (payload: RouterRunRequest, signal?: AbortSignal): Promise<RouterRunResponse> => {
+  return async (
+    payload: RouterRunRequest,
+    signal?: AbortSignal,
+    onActivity?: (stream: 'stdout' | 'stderr') => void,
+  ): Promise<RouterRunResponse> => {
     const provider = payload.provider;
     const rawPrompt = typeof payload.prompt === 'string' ? payload.prompt.trim() : '';
     if (!rawPrompt) {
@@ -93,6 +97,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         cwd,
         payload.timeoutMs ?? DEFAULT_TIMEOUT_MS,
         signal,
+        onActivity,
       );
     } finally {
       if (savedAttachments.length > 0) {

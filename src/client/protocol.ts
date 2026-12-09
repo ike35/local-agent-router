@@ -74,6 +74,12 @@ export type RouterRunResponse = {
   documentChanged?: boolean;
 };
 
+export type RouterRunProgress = {
+  type: 'started' | 'activity';
+  at: number;
+  stream?: 'stdout' | 'stderr';
+};
+
 export const DEFAULT_ROUTER_URL = 'http://127.0.0.1:25280';
 
 export type RouterStartRunRequest = RouterRunRequest & {

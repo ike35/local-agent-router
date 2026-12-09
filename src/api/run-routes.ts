@@ -15,7 +15,11 @@ type RunRoutesOptions = {
   config: RouterLocalConfig;
   runs: ReturnType<typeof createRunStore>;
   prepare: (request: RouterRunRequest) => RouterRunRequest;
-  executePrompt: (request: RouterRunRequest) => Promise<RouterRunResponse>;
+  executePrompt: (
+    request: RouterRunRequest,
+    signal?: AbortSignal,
+    onActivity?: (stream: 'stdout' | 'stderr') => void,
+  ) => Promise<RouterRunResponse>;
 };
 
 export function createRunRoutes({ config, runs, prepare, executePrompt }: RunRoutesOptions) {
@@ -82,6 +86,10 @@ export function createRunRoutes({ config, runs, prepare, executePrompt }: RunRou
     }
 
     if (req.method === 'POST' && url.pathname === '/run') {
+      const streaming = req.headers.accept?.includes('application/x-ndjson') ?? false;
+      const sendEvent = (event: unknown) => {
+        if (streaming && !res.destroyed) res.write(`${JSON.stringify(event)}\n`);
+      };
       try {
         const payload = await readJsonBody<Partial<RouterRunRequest>>(req);
         if (!payload || typeof payload !== 'object') {
@@ -109,15 +117,33 @@ export function createRunRoutes({ config, runs, prepare, executePrompt }: RunRou
           );
           return true;
         }
-        const body = await executePrompt(prepared);
-        replyJson(res, 200, body, origin);
+        if (streaming) {
+          if (origin) {
+            res.setHeader('Access-Control-Allow-Origin', origin);
+            res.setHeader('Vary', 'Origin');
+          }
+          res.writeHead(200, {
+            'Content-Type': 'application/x-ndjson; charset=utf-8',
+            'Cache-Control': 'no-store',
+          });
+          sendEvent({ type: 'started', at: Date.now() });
+        }
+        let lastActivity = 0;
+        const body = await executePrompt(prepared, undefined, (stream) => {
+          if (Date.now() - lastActivity < 1000) return;
+          lastActivity = Date.now();
+          sendEvent({ type: 'activity', stream, at: lastActivity });
+        });
+        if (streaming) {
+          sendEvent({ type: 'result', result: body });
+          res.end();
+        } else replyJson(res, 200, body, origin);
       } catch (err) {
-        replyJson(
-          res,
-          500,
-          { error: err instanceof Error ? err.message : 'Failed to run agent CLI' },
-          origin,
-        );
+        const error = err instanceof Error ? err.message : 'Failed to run agent CLI';
+        if (res.headersSent) {
+          sendEvent({ type: 'error', error });
+          res.end();
+        } else replyJson(res, 500, { error }, origin);
       }
       return true;
     }

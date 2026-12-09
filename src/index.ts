@@ -10,6 +10,7 @@ export {
   type RouterHealthResponse,
   type RouterProviderStatus,
   type RouterRunRequest,
+  type RouterRunProgress,
   type RouterRunResponse,
   type RouterStartRunRequest,
   type RouterRunJob,

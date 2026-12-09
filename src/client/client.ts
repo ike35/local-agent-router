@@ -2,6 +2,7 @@ import {
   DEFAULT_ROUTER_URL,
   type RouterHealthResponse,
   type RouterRunRequest,
+  type RouterRunProgress,
   type RouterRunResponse,
   type RouterStartRunRequest,
   type RouterRunJob,
@@ -41,10 +42,17 @@ export class AgentRouterClient {
     return (await res.json()) as RouterHealthResponse;
   }
 
-  async runPrompt(payload: RouterRunRequest, signal?: AbortSignal): Promise<RouterRunResponse> {
+  async runPrompt(
+    payload: RouterRunRequest,
+    signal?: AbortSignal,
+    onProgress?: (event: RouterRunProgress) => void,
+  ): Promise<RouterRunResponse> {
     const res = await fetch(`${this.baseUrl}/run`, {
       method: 'POST',
-      headers: this.buildHeaders(true),
+      headers: {
+        ...this.buildHeaders(true),
+        ...(onProgress ? { Accept: 'application/x-ndjson' } : {}),
+      },
       body: JSON.stringify(payload),
       signal,
     });
@@ -52,7 +60,44 @@ export class AgentRouterClient {
       const body = await res.json().catch(() => ({}));
       throw new Error((body as { error?: string }).error || `Router run error (${res.status})`);
     }
-    return (await res.json()) as RouterRunResponse;
+    if (
+      !onProgress ||
+      !res.headers.get('content-type')?.includes('application/x-ndjson') ||
+      !res.body
+    )
+      return (await res.json()) as RouterRunResponse;
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    let result: RouterRunResponse | undefined;
+    const consume = (line: string) => {
+      if (!line.trim()) return;
+      const event = JSON.parse(line) as {
+        type: string;
+        at?: number;
+        stream?: 'stdout' | 'stderr';
+        result?: RouterRunResponse;
+        error?: string;
+      };
+      if (event.type === 'started' || event.type === 'activity')
+        onProgress({ type: event.type, at: event.at ?? Date.now(), stream: event.stream });
+      if (event.type === 'result') result = event.result;
+      if (event.type === 'error') throw new Error(event.error || 'Agent run failed');
+    };
+    while (true) {
+      const { done, value } = await reader.read();
+      buffer += done ? decoder.decode() : decoder.decode(value, { stream: true });
+      let newline = buffer.indexOf('\n');
+      while (newline >= 0) {
+        consume(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        newline = buffer.indexOf('\n');
+      }
+      if (done) break;
+    }
+    if (buffer.trim()) consume(buffer);
+    if (!result) throw new Error('Agent run ended without a result');
+    return result;
   }
   private async runRequest<T>(
     route: string,
