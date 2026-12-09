@@ -82,6 +82,16 @@ Requests with a JSON body also require `Content-Type: application/json`.
 | `GET /instructions/:id`                | Read saved instructions                                             |
 | `DELETE /instructions/:id`             | Remove saved instructions                                           |
 
+### Model discovery
+
+`GET /health` lists each provider's models.
+
+- **Claude Code** has no command that lists models, so the router reports the aliases `fable`, `opus`, `sonnet`, and `haiku`; Claude Code resolves each to the latest model available to the account. If `~/.claude/settings.json` (or `$CLAUDE_CONFIG_DIR/settings.json`) sets `availableModels`, only those entries are listed, in that order. Otherwise a custom `model` from that file is added after the aliases. Set `LOCAL_AGENT_ROUTER_CLAUDE_MODELS` to a comma-separated list of extra aliases or full model names to add more.
+- **Codex** models are read from `models_cache.json` in `$CODEX_HOME` (default `~/.codex`). Codex refreshes that file itself, so run `codex` once if only `Default` appears.
+- **Antigravity** models come from `agy models`, cached for five minutes.
+
+The list is not filtered by login status or plan. Models the account cannot use fail when run.
+
 ### Request fields
 
 Both execution endpoints accept:

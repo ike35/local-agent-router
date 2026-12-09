@@ -29,10 +29,13 @@ async function detectCli(cmd: string): Promise<boolean> {
 }
 
 const CLAUDE_EFFORTS: AgentEffort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
-const CLAUDE_MODELS: AgentModelOption[] = [
+// Claude Code has no command or file that lists models, so these are the documented aliases.
+// Each alias resolves to the latest matching model for the user's account and provider.
+const CLAUDE_BUILTIN_MODELS: AgentModelOption[] = [
+  { id: 'fable', label: 'Fable', efforts: CLAUDE_EFFORTS },
   { id: 'opus', label: 'Opus', efforts: CLAUDE_EFFORTS },
   { id: 'sonnet', label: 'Sonnet', efforts: CLAUDE_EFFORTS },
-  { id: 'haiku', label: 'Haiku', efforts: [] },
+  { id: 'haiku', label: 'Haiku', efforts: CLAUDE_EFFORTS },
 ];
 
 const CODEX_DEFAULT_MODEL: AgentModelOption = {
@@ -193,11 +196,66 @@ function readCodexModels(): AgentModelOption[] {
   }
 }
 
+function readClaudeSettings(
+  env: NodeJS.ProcessEnv,
+  homeDir: string,
+): { availableModels: string[]; model?: string } {
+  const configDir = env.CLAUDE_CONFIG_DIR || path.join(homeDir, '.claude');
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(configDir, 'settings.json'), 'utf8')) as {
+      availableModels?: unknown;
+      model?: unknown;
+    };
+    const ids = (value: unknown) =>
+      Array.isArray(value)
+        ? value
+            .filter((v): v is string => typeof v === 'string' && v.trim() !== '')
+            .map((v) => v.trim())
+        : [];
+    return {
+      availableModels: ids(raw?.availableModels),
+      model: typeof raw?.model === 'string' && raw.model.trim() ? raw.model.trim() : undefined,
+    };
+  } catch {
+    return { availableModels: [] };
+  }
+}
+
+export function readClaudeModels(
+  env: NodeJS.ProcessEnv = process.env,
+  homeDir: string = os.homedir(),
+): AgentModelOption[] {
+  const settings = readClaudeSettings(env, homeDir);
+  const known = new Map(CLAUDE_BUILTIN_MODELS.map((m) => [m.id, m]));
+  const toOption = (id: string): AgentModelOption =>
+    known.get(id) ?? { id, label: id, efforts: CLAUDE_EFFORTS };
+
+  const models: AgentModelOption[] = [];
+  if (settings.availableModels.length > 0) {
+    models.push(...settings.availableModels.map(toOption));
+  } else {
+    models.push(...CLAUDE_BUILTIN_MODELS);
+    if (settings.model && settings.model !== 'default') models.push(toOption(settings.model));
+  }
+  const extras = (env.LOCAL_AGENT_ROUTER_CLAUDE_MODELS ?? '')
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  models.push(...extras.map(toOption));
+
+  const seen = new Set<string>();
+  return models.filter((m) => {
+    if (seen.has(m.id)) return false;
+    seen.add(m.id);
+    return true;
+  });
+}
+
 async function getModelsForProvider(
   id: AgentProviderId,
   cliFound: boolean,
 ): Promise<AgentModelOption[]> {
-  if (id === 'claude') return CLAUDE_MODELS;
+  if (id === 'claude') return readClaudeModels();
   if (id === 'codex') return cliFound ? readCodexModels() : [CODEX_DEFAULT_MODEL];
   return cliFound ? (await loadAgyModels()).models : [AGY_DEFAULT_MODEL];
 }
