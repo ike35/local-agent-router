@@ -104,3 +104,124 @@ export function parseAgyStreamOutput(
     errorText,
   };
 }
+
+type ParsedRun = { text: string; steps: AgentToolStep[]; errorText?: string };
+
+function stepDetail(raw: unknown, cwd: string): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  const s = raw.trim();
+  if (s.startsWith(cwd + path.sep)) return s.slice(cwd.length + 1);
+  return s.length > 100 ? `${s.slice(0, 97)}…` : s;
+}
+
+function parseJsonLines(rawStdout: string): Record<string, any>[] {
+  const events: Record<string, any>[] = [];
+  for (const rawLine of rawStdout.split('\n')) {
+    const line = rawLine.trim();
+    if (!line.startsWith('{')) continue;
+    try {
+      events.push(JSON.parse(line));
+    } catch {
+      // Ignore non-JSON diagnostic lines.
+    }
+  }
+  return events;
+}
+
+/** Parses `claude --output-format stream-json --verbose` into the final text plus tool steps. */
+export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedRun {
+  const events = parseJsonLines(rawStdout).filter((e) => typeof e.type === 'string');
+  if (!events.some((e) => e.type === 'assistant' || e.type === 'result')) {
+    return { text: rawStdout, steps: [] };
+  }
+  const steps: AgentToolStep[] = [];
+  const byToolId = new Map<string, AgentToolStep>();
+  let lastText = '';
+  let resultText = '';
+  let errorText: string | undefined;
+  for (const e of events) {
+    const blocks: Record<string, any>[] = (
+      Array.isArray(e.message?.content) ? e.message.content : []
+    ).filter((b: unknown) => b !== null && typeof b === 'object');
+    if (e.type === 'assistant') {
+      for (const b of blocks) {
+        if (b.type === 'tool_use') {
+          const input = (b.input ?? {}) as Record<string, unknown>;
+          const step: AgentToolStep = {
+            id: String(b.id),
+            title: String(b.name ?? 'tool'),
+            detail: stepDetail(
+              input.file_path ??
+                input.path ??
+                input.command ??
+                input.pattern ??
+                input.query ??
+                input.url ??
+                input.description,
+              cwd,
+            ),
+            status: 'done',
+          };
+          byToolId.set(step.id, step);
+          steps.push(step);
+        } else if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) {
+          lastText = b.text;
+        }
+      }
+    } else if (e.type === 'user') {
+      for (const b of blocks) {
+        if (b.type === 'tool_result' && b.is_error) {
+          const step = byToolId.get(String(b.tool_use_id));
+          if (step) step.status = 'error';
+        }
+      }
+    } else if (e.type === 'result') {
+      if (typeof e.result === 'string') resultText = e.result;
+      if (e.is_error) errorText = resultText || 'claude exited with an error';
+    }
+  }
+  return { text: (resultText || lastText).trim(), steps, errorText };
+}
+
+/** Parses `codex exec --json` into the final agent message plus command and file-change steps. */
+export function parseCodexJsonOutput(rawStdout: string, cwd: string): ParsedRun {
+  const events = parseJsonLines(rawStdout).filter((e) => typeof e.type === 'string');
+  if (!events.some((e) => e.type.startsWith('item.') || e.type.startsWith('turn.'))) {
+    return { text: rawStdout, steps: [] };
+  }
+  const steps: AgentToolStep[] = [];
+  let lastText = '';
+  let errorText: string | undefined;
+  for (const e of events) {
+    const item = e.item as Record<string, any> | undefined;
+    if (e.type === 'item.completed' && item && typeof item === 'object') {
+      if (item.type === 'agent_message' && typeof item.text === 'string' && item.text.trim()) {
+        lastText = item.text;
+      } else if (item.type === 'command_execution') {
+        const command = String(item.command ?? '').replace(
+          /^\S*\/(?:ba|z)?sh -lc\s+(['"])([\s\S]*)\1$/,
+          '$2',
+        );
+        const failed = typeof item.exit_code === 'number' && item.exit_code !== 0;
+        steps.push({
+          id: String(item.id),
+          title: 'Run command',
+          detail: stepDetail(command, cwd),
+          status: failed ? 'error' : 'done',
+        });
+      } else if (item.type === 'file_change') {
+        for (const [i, change] of (Array.isArray(item.changes) ? item.changes : []).entries()) {
+          steps.push({
+            id: `${item.id}-${i}`,
+            title: 'Edit',
+            detail: stepDetail(change?.path, cwd),
+            status: item.status === 'failed' ? 'error' : 'done',
+          });
+        }
+      }
+    } else if (e.type === 'turn.failed' || e.type === 'error') {
+      errorText = String(e.error?.message ?? e.message ?? 'codex exited with an error');
+    }
+  }
+  return { text: lastText.trim(), steps, errorText };
+}

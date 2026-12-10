@@ -5,7 +5,11 @@ import type { RouterLocalConfig } from '../config/config.ts';
 import { runtimeOptions } from '../config/runtime.ts';
 import { isAgentEffort, loadAgyModels } from '../providers/catalog.ts';
 import { buildCliInvocation } from '../providers/invocation.ts';
-import { parseAgyStreamOutput } from '../providers/output.ts';
+import {
+  parseAgyStreamOutput,
+  parseClaudeStreamOutput,
+  parseCodexJsonOutput,
+} from '../providers/output.ts';
 import { resolveWorkspace, snapshotFiles } from './workspace.ts';
 import { runCliCommand } from './process.ts';
 
@@ -116,13 +120,26 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     let steps: AgentToolStep[] | undefined;
     let ok = result.exitCode === 0;
 
-    if (provider === 'agy') {
-      const parsed = parseAgyStreamOutput(result.stdout, cwd);
-      stdout = parsed.text;
-      steps = parsed.steps.length > 0 ? parsed.steps : undefined;
-      if (parsed.errorText) {
-        stderr = stderr ? `${stderr}\n${parsed.errorText}` : parsed.errorText;
-        ok = false;
+    const parse =
+      provider === 'agy'
+        ? parseAgyStreamOutput
+        : provider === 'claude'
+          ? parseClaudeStreamOutput
+          : provider === 'codex'
+            ? parseCodexJsonOutput
+            : undefined;
+    if (parse) {
+      try {
+        const parsed = parse(result.stdout, cwd);
+        stdout = parsed.text;
+        steps = parsed.steps.length > 0 ? parsed.steps : undefined;
+        if (parsed.errorText) {
+          stderr = stderr ? `${stderr}\n${parsed.errorText}` : parsed.errorText;
+          ok = false;
+        }
+      } catch (error) {
+        // Output parsing only adds steps; a parser failure must never fail the run itself.
+        console.error(`[local-agent-router] could not parse ${provider} output: ${String(error)}`);
       }
     }
 

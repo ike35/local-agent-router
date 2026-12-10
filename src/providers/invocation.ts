@@ -11,7 +11,7 @@ export function buildCliInvocation(
 ): { cmd: string; args: string[] } {
   switch (provider) {
     case 'claude': {
-      const args = ['-p', prompt, '--output-format', 'text'];
+      const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose'];
       if (model) {
         args.push('--model', model);
       }
@@ -26,7 +26,7 @@ export function buildCliInvocation(
       return { cmd: 'claude', args };
     }
     case 'codex': {
-      const args = ['exec', '--skip-git-repo-check'];
+      const args = ['exec', '--json', '--skip-git-repo-check'];
       if (model) {
         args.push('--model', model);
       }
