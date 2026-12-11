@@ -61,6 +61,9 @@ export type RouterRunRequest = {
   localSlide?: { projectDir: string; id: string };
 };
 
+/** Token counts the provider CLI reported for the run. Absent when the CLI does not report them. */
+export type RouterTokenUsage = { inputTokens: number; outputTokens: number };
+
 export type RouterRunResponse = {
   ok: boolean;
   provider: AgentProviderId;
@@ -69,6 +72,7 @@ export type RouterRunResponse = {
   stderr: string;
   durationMs: number;
   steps?: AgentToolStep[];
+  usage?: RouterTokenUsage;
   changedFiles?: string[];
   /** @deprecated Use changedFiles. */
   documentChanged?: boolean;

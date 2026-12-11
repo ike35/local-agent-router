@@ -115,7 +115,7 @@ Always pass `permissionMode` explicitly. Omitting it preserves the existing auto
 
 ### One-shot requests
 
-`POST /run` waits for the CLI to finish, then returns `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. Every provider (`claude`, `codex`, `agy`) returns the tool `steps` it ran. If `targetFiles` was supplied, `changedFiles` lists the relative paths whose contents changed, including created or deleted files.
+`POST /run` waits for the CLI to finish, then returns `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. Every provider (`claude`, `codex`, `agy`) returns the tool `steps` it ran. When the provider CLI reports token counts (currently `claude` and `codex`), `usage` returns `{ inputTokens, outputTokens }`; input includes cached prompt tokens. The field is omitted when the CLI reports nothing. If `targetFiles` was supplied, `changedFiles` lists the relative paths whose contents changed, including created or deleted files.
 
 Send `Accept: application/x-ndjson` to receive newline-delimited progress events during a one-shot run. The stream starts with `{ "type": "started", "at": 0 }`, emits throttled `{ "type": "activity", "stream": "stdout", "at": 0 }` or `stderr` events when the CLI writes output, and ends with `{ "type": "result", "result": { ... } }`. Errors after streaming begins use `{ "type": "error", "error": "..." }`. Timestamps are Unix milliseconds. Activity events reveal no CLI output text. Without the Accept header, `/run` keeps its existing JSON response.
 

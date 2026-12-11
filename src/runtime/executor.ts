@@ -1,6 +1,11 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import type { RouterRunRequest, RouterRunResponse, AgentToolStep } from '../client/protocol.ts';
+import type {
+  RouterRunRequest,
+  RouterRunResponse,
+  AgentToolStep,
+  RouterTokenUsage,
+} from '../client/protocol.ts';
 import type { RouterLocalConfig } from '../config/config.ts';
 import { runtimeOptions } from '../config/runtime.ts';
 import { isAgentEffort, loadAgyModels } from '../providers/catalog.ts';
@@ -118,6 +123,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     let stdout = result.stdout;
     let stderr = result.stderr;
     let steps: AgentToolStep[] | undefined;
+    let usage: RouterTokenUsage | undefined;
     let ok = result.exitCode === 0;
 
     const parse =
@@ -133,6 +139,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         const parsed = parse(result.stdout, cwd);
         stdout = parsed.text;
         steps = parsed.steps.length > 0 ? parsed.steps : undefined;
+        usage = parsed.usage;
         if (parsed.errorText) {
           stderr = stderr ? `${stderr}\n${parsed.errorText}` : parsed.errorText;
           ok = false;
@@ -157,6 +164,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
       stderr,
       durationMs: result.durationMs,
       steps,
+      usage,
       changedFiles: payload.targetFiles === undefined ? undefined : changedFiles,
       documentChanged: payload.targetFiles === undefined ? undefined : changedFiles.length > 0,
     };

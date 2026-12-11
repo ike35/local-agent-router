@@ -1,10 +1,7 @@
 import path from 'node:path';
-import type { AgentToolStep } from '../client/protocol.ts';
+import type { AgentToolStep, RouterTokenUsage } from '../client/protocol.ts';
 
-export function parseAgyStreamOutput(
-  rawStdout: string,
-  cwd: string,
-): { text: string; steps: AgentToolStep[]; errorText?: string } {
+export function parseAgyStreamOutput(rawStdout: string, cwd: string): ParsedRun {
   const stepMap = new Map<number, AgentToolStep>();
   const orderedSteps: AgentToolStep[] = [];
   const textParts = new Map<number, string>();
@@ -105,7 +102,16 @@ export function parseAgyStreamOutput(
   };
 }
 
-type ParsedRun = { text: string; steps: AgentToolStep[]; errorText?: string };
+type ParsedRun = {
+  text: string;
+  steps: AgentToolStep[];
+  errorText?: string;
+  usage?: RouterTokenUsage;
+};
+
+function tokenCount(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+}
 
 function stepDetail(raw: unknown, cwd: string): string | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
@@ -139,6 +145,7 @@ export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedR
   let lastText = '';
   let resultText = '';
   let errorText: string | undefined;
+  let usage: RouterTokenUsage | undefined;
   for (const e of events) {
     const blocks: Record<string, any>[] = (
       Array.isArray(e.message?.content) ? e.message.content : []
@@ -178,9 +185,20 @@ export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedR
     } else if (e.type === 'result') {
       if (typeof e.result === 'string') resultText = e.result;
       if (e.is_error) errorText = resultText || 'claude exited with an error';
+      // Cached prompt tokens are still input the model read, so they count toward the total.
+      const u = e.usage;
+      if (u && typeof u === 'object') {
+        usage = {
+          inputTokens:
+            tokenCount(u.input_tokens) +
+            tokenCount(u.cache_creation_input_tokens) +
+            tokenCount(u.cache_read_input_tokens),
+          outputTokens: tokenCount(u.output_tokens),
+        };
+      }
     }
   }
-  return { text: (resultText || lastText).trim(), steps, errorText };
+  return { text: (resultText || lastText).trim(), steps, errorText, ...(usage ? { usage } : {}) };
 }
 
 /** Parses `codex exec --json` into the final agent message plus command and file-change steps. */
@@ -192,6 +210,7 @@ export function parseCodexJsonOutput(rawStdout: string, cwd: string): ParsedRun 
   const steps: AgentToolStep[] = [];
   let lastText = '';
   let errorText: string | undefined;
+  let usage: RouterTokenUsage | undefined;
   for (const e of events) {
     const item = e.item as Record<string, any> | undefined;
     if (e.type === 'item.completed' && item && typeof item === 'object') {
@@ -219,9 +238,15 @@ export function parseCodexJsonOutput(rawStdout: string, cwd: string): ParsedRun 
           });
         }
       }
+    } else if (e.type === 'turn.completed' && e.usage && typeof e.usage === 'object') {
+      // One run can take several turns; Codex reports each turn separately, so they are added up.
+      usage = {
+        inputTokens: (usage?.inputTokens ?? 0) + tokenCount(e.usage.input_tokens),
+        outputTokens: (usage?.outputTokens ?? 0) + tokenCount(e.usage.output_tokens),
+      };
     } else if (e.type === 'turn.failed' || e.type === 'error') {
       errorText = String(e.error?.message ?? e.message ?? 'codex exited with an error');
     }
   }
-  return { text: lastText.trim(), steps, errorText };
+  return { text: lastText.trim(), steps, errorText, ...(usage ? { usage } : {}) };
 }

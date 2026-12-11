@@ -104,3 +104,41 @@ test('malformed events never throw', () => {
   );
   assert.doesNotThrow(() => parseCodexJsonOutput(`${codex}\n{broken`, '/w'));
 });
+
+test('claude result usage is summed with cached input tokens', () => {
+  const parsed = parseClaudeStreamOutput(
+    lines({
+      type: 'result',
+      result: 'ok',
+      usage: {
+        input_tokens: 10,
+        cache_creation_input_tokens: 5,
+        cache_read_input_tokens: 100,
+        output_tokens: 7,
+      },
+    }),
+    '/w',
+  );
+  assert.deepEqual(parsed.usage, { inputTokens: 115, outputTokens: 7 });
+});
+
+test('codex usage is added up across turns', () => {
+  const parsed = parseCodexJsonOutput(
+    lines(
+      {
+        type: 'turn.completed',
+        usage: { input_tokens: 100, cached_input_tokens: 50, output_tokens: 4 },
+      },
+      { type: 'turn.completed', usage: { input_tokens: 30, output_tokens: 6 } },
+    ),
+    '/w',
+  );
+  assert.deepEqual(parsed.usage, { inputTokens: 130, outputTokens: 10 });
+});
+
+test('output without usage reports none', () => {
+  assert.equal(
+    parseClaudeStreamOutput(lines({ type: 'result', result: 'x' }), '/w').usage,
+    undefined,
+  );
+});
