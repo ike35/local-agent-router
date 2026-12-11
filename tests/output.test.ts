@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseClaudeStreamOutput, parseCodexJsonOutput } from '../src/providers/output.ts';
+import {
+  parseAgyStreamOutput,
+  parseClaudeStreamOutput,
+  parseCodexJsonOutput,
+} from '../src/providers/output.ts';
 
 const lines = (...events: unknown[]) => events.map((e) => JSON.stringify(e)).join('\n');
 
@@ -110,6 +114,7 @@ test('claude result usage is summed with cached input tokens', () => {
     lines({
       type: 'result',
       result: 'ok',
+      stop_reason: 'end_turn',
       usage: {
         input_tokens: 10,
         cache_creation_input_tokens: 5,
@@ -119,7 +124,13 @@ test('claude result usage is summed with cached input tokens', () => {
     }),
     '/w',
   );
-  assert.deepEqual(parsed.usage, { inputTokens: 115, outputTokens: 7 });
+  assert.equal(parsed.finishReason, 'end_turn');
+  assert.deepEqual(parsed.usage, {
+    inputTokens: 115,
+    outputTokens: 7,
+    cachedInputTokens: 100,
+    cacheWriteInputTokens: 5,
+  });
 });
 
 test('codex usage is added up across turns', () => {
@@ -127,13 +138,91 @@ test('codex usage is added up across turns', () => {
     lines(
       {
         type: 'turn.completed',
+        usage: {
+          input_tokens: 100,
+          cached_input_tokens: 50,
+          cache_write_input_tokens: 0,
+          output_tokens: 4,
+          reasoning_output_tokens: 3,
+        },
+      },
+      {
+        type: 'turn.completed',
+        usage: {
+          input_tokens: 30,
+          cached_input_tokens: 20,
+          cache_write_input_tokens: 6,
+          output_tokens: 6,
+          reasoning_output_tokens: 0,
+        },
+      },
+    ),
+    '/w',
+  );
+  assert.deepEqual(parsed.usage, {
+    inputTokens: 130,
+    outputTokens: 10,
+    cachedInputTokens: 70,
+    cacheWriteInputTokens: 6,
+    reasoningTokens: 3,
+  });
+});
+
+test('codex omits a partial cache count while keeping total usage', () => {
+  const parsed = parseCodexJsonOutput(
+    lines(
+      { type: 'turn.completed', usage: { input_tokens: 30, output_tokens: 6 } },
+      {
+        type: 'turn.completed',
         usage: { input_tokens: 100, cached_input_tokens: 50, output_tokens: 4 },
       },
-      { type: 'turn.completed', usage: { input_tokens: 30, output_tokens: 6 } },
     ),
     '/w',
   );
   assert.deepEqual(parsed.usage, { inputTokens: 130, outputTokens: 10 });
+});
+
+test('agy uses the final usage and includes cache reads in total input', () => {
+  const parsed = parseAgyStreamOutput(
+    lines(
+      {
+        event: 'step_update',
+        step_update: { step_index: 0, usage: { input_tokens: 10, output_tokens: 7 } },
+      },
+      {
+        event: 'result',
+        result: {
+          response: 'ok',
+          usage: { input_tokens: 25, output_tokens: 9, cache_read_tokens: 100, thinking_tokens: 7 },
+        },
+      },
+    ),
+    '/w',
+  );
+  assert.equal(parsed.text, 'ok');
+  assert.deepEqual(parsed.usage, {
+    inputTokens: 125,
+    outputTokens: 9,
+    cachedInputTokens: 100,
+    reasoningTokens: 7,
+  });
+});
+
+test('agy distinguishes zero cache reads from missing cache usage', () => {
+  for (const cached of [undefined, 0]) {
+    const parsed = parseAgyStreamOutput(
+      lines({
+        event: 'result',
+        result: { usage: { input_tokens: 25, output_tokens: 9, cache_read_tokens: cached } },
+      }),
+      '/w',
+    );
+    assert.deepEqual(parsed.usage, {
+      inputTokens: 25,
+      outputTokens: 9,
+      ...(cached !== undefined ? { cachedInputTokens: cached } : {}),
+    });
+  }
 });
 
 test('output without usage reports none', () => {

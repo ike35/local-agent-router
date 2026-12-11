@@ -62,7 +62,13 @@ export type RouterRunRequest = {
 };
 
 /** Token counts the provider CLI reported for the run. Absent when the CLI does not report them. */
-export type RouterTokenUsage = { inputTokens: number; outputTokens: number };
+export type RouterTokenUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  cachedInputTokens?: number;
+  cacheWriteInputTokens?: number;
+  reasoningTokens?: number;
+};
 
 export type RouterRunResponse = {
   ok: boolean;
@@ -73,6 +79,7 @@ export type RouterRunResponse = {
   durationMs: number;
   steps?: AgentToolStep[];
   usage?: RouterTokenUsage;
+  finishReason?: string;
   changedFiles?: string[];
   /** @deprecated Use changedFiles. */
   documentChanged?: boolean;

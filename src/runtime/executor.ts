@@ -124,6 +124,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     let stderr = result.stderr;
     let steps: AgentToolStep[] | undefined;
     let usage: RouterTokenUsage | undefined;
+    let finishReason: string | undefined;
     let ok = result.exitCode === 0;
 
     const parse =
@@ -140,6 +141,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         stdout = parsed.text;
         steps = parsed.steps.length > 0 ? parsed.steps : undefined;
         usage = parsed.usage;
+        finishReason = parsed.finishReason;
         if (parsed.errorText) {
           stderr = stderr ? `${stderr}\n${parsed.errorText}` : parsed.errorText;
           ok = false;
@@ -165,6 +167,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
       durationMs: result.durationMs,
       steps,
       usage,
+      finishReason,
       changedFiles: payload.targetFiles === undefined ? undefined : changedFiles,
       documentChanged: payload.targetFiles === undefined ? undefined : changedFiles.length > 0,
     };

@@ -7,6 +7,7 @@ export function parseAgyStreamOutput(rawStdout: string, cwd: string): ParsedRun 
   const textParts = new Map<number, string>();
   let resultResponse = '';
   let errorText: string | undefined;
+  let usage: RouterTokenUsage | undefined;
   let sawJson = false;
 
   const extractDetail = (params?: Record<string, unknown>): string | undefined => {
@@ -43,7 +44,17 @@ export function parseAgyStreamOutput(rawStdout: string, cwd: string): ParsedRun 
           tool_info?: { name?: string; parameters?: Record<string, unknown> };
           text_delta?: string;
         };
-        result?: { response?: string; error?: string; status?: string };
+        result?: {
+          response?: string;
+          error?: string;
+          status?: string;
+          usage?: {
+            input_tokens?: unknown;
+            output_tokens?: unknown;
+            cache_read_tokens?: unknown;
+            thinking_tokens?: unknown;
+          };
+        };
       };
       sawJson = true;
       if (
@@ -71,6 +82,20 @@ export function parseAgyStreamOutput(rawStdout: string, cwd: string): ParsedRun 
           textParts.set(idx, (textParts.get(idx) ?? '') + u.text_delta);
         }
       } else if (msg.event === 'result' && msg.result) {
+        const reported = msg.result.usage;
+        const uncachedInputTokens = optionalTokenCount(reported?.input_tokens);
+        const outputTokens = optionalTokenCount(reported?.output_tokens);
+        const cachedInputTokens = optionalTokenCount(reported?.cache_read_tokens);
+        const reasoningTokens = optionalTokenCount(reported?.thinking_tokens);
+        // The final usage is cumulative, and agy reports uncached and cached input separately.
+        if (uncachedInputTokens !== undefined && outputTokens !== undefined) {
+          usage = {
+            inputTokens: uncachedInputTokens + (cachedInputTokens ?? 0),
+            outputTokens,
+            ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+            ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
+          };
+        }
         if (typeof msg.result.response === 'string' && msg.result.response.trim()) {
           resultResponse = msg.result.response;
         }
@@ -99,6 +124,7 @@ export function parseAgyStreamOutput(rawStdout: string, cwd: string): ParsedRun 
     text: (resultResponse || streamText).trim(),
     steps: orderedSteps,
     errorText,
+    ...(usage ? { usage } : {}),
   };
 }
 
@@ -107,10 +133,23 @@ type ParsedRun = {
   steps: AgentToolStep[];
   errorText?: string;
   usage?: RouterTokenUsage;
+  finishReason?: string;
 };
 
+function optionalTokenCount(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : undefined;
+}
+
 function tokenCount(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+  return optionalTokenCount(value) ?? 0;
+}
+
+// A partial count across several turns would understate the run's usage.
+function sumTokenCount(previous: number | undefined, next: unknown): number | undefined {
+  const count = optionalTokenCount(next);
+  return previous !== undefined && count !== undefined ? previous + count : undefined;
 }
 
 function stepDetail(raw: unknown, cwd: string): string | undefined {
@@ -146,6 +185,7 @@ export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedR
   let resultText = '';
   let errorText: string | undefined;
   let usage: RouterTokenUsage | undefined;
+  let finishReason: string | undefined;
   for (const e of events) {
     const blocks: Record<string, any>[] = (
       Array.isArray(e.message?.content) ? e.message.content : []
@@ -183,22 +223,31 @@ export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedR
         }
       }
     } else if (e.type === 'result') {
+      if (typeof e.stop_reason === 'string') finishReason = e.stop_reason;
       if (typeof e.result === 'string') resultText = e.result;
       if (e.is_error) errorText = resultText || 'claude exited with an error';
       // Cached prompt tokens are still input the model read, so they count toward the total.
       const u = e.usage;
       if (u && typeof u === 'object') {
+        const cachedInputTokens = optionalTokenCount(u.cache_read_input_tokens);
+        const cacheWriteInputTokens = optionalTokenCount(u.cache_creation_input_tokens);
         usage = {
           inputTokens:
-            tokenCount(u.input_tokens) +
-            tokenCount(u.cache_creation_input_tokens) +
-            tokenCount(u.cache_read_input_tokens),
+            tokenCount(u.input_tokens) + (cacheWriteInputTokens ?? 0) + (cachedInputTokens ?? 0),
           outputTokens: tokenCount(u.output_tokens),
+          ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+          ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
         };
       }
     }
   }
-  return { text: (resultText || lastText).trim(), steps, errorText, ...(usage ? { usage } : {}) };
+  return {
+    text: (resultText || lastText).trim(),
+    steps,
+    errorText,
+    ...(usage ? { usage } : {}),
+    ...(finishReason ? { finishReason } : {}),
+  };
 }
 
 /** Parses `codex exec --json` into the final agent message plus command and file-change steps. */
@@ -240,9 +289,24 @@ export function parseCodexJsonOutput(rawStdout: string, cwd: string): ParsedRun 
       }
     } else if (e.type === 'turn.completed' && e.usage && typeof e.usage === 'object') {
       // One run can take several turns; Codex reports each turn separately, so they are added up.
+      const cachedInputTokens = sumTokenCount(
+        usage ? usage.cachedInputTokens : 0,
+        e.usage.cached_input_tokens,
+      );
+      const cacheWriteInputTokens = sumTokenCount(
+        usage ? usage.cacheWriteInputTokens : 0,
+        e.usage.cache_write_input_tokens,
+      );
+      const reasoningTokens = sumTokenCount(
+        usage ? usage.reasoningTokens : 0,
+        e.usage.reasoning_output_tokens,
+      );
       usage = {
         inputTokens: (usage?.inputTokens ?? 0) + tokenCount(e.usage.input_tokens),
         outputTokens: (usage?.outputTokens ?? 0) + tokenCount(e.usage.output_tokens),
+        ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
+        ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
+        ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
       };
     } else if (e.type === 'turn.failed' || e.type === 'error') {
       errorText = String(e.error?.message ?? e.message ?? 'codex exited with an error');
