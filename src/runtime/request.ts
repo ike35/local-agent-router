@@ -11,6 +11,17 @@ export function prepareRequest(
   if (typeof input.prompt !== 'string' || !input.prompt.trim())
     throw new Error('Prompt is required');
   const request = adaptLegacySlideRequest(input);
+  if (request.systemPrompt !== undefined && typeof request.systemPrompt !== 'string')
+    throw new Error('Invalid systemPrompt');
+  if (
+    request.feature !== undefined &&
+    (typeof request.feature !== 'string' || !request.feature.trim() || request.feature.length > 128)
+  )
+    throw new Error('Invalid feature');
+  if (request.stateless !== undefined && typeof request.stateless !== 'boolean')
+    throw new Error('Invalid stateless flag');
+  if (request.stateless && request.targetFiles !== undefined)
+    throw new Error('targetFiles is not supported in stateless mode');
   if (
     request.instructionId !== undefined &&
     (typeof request.instructionId !== 'string' ||

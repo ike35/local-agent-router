@@ -100,6 +100,9 @@ Both execution endpoints accept:
 | ---------------- | ----------- | ------------------------------------------------------------ |
 | `provider`       | Yes         | `claude`, `codex`, or `agy`                                  |
 | `prompt`         | Yes         | Task for the selected CLI                                    |
+| `systemPrompt`   | No          | Optional system prompt for the request                       |
+| `feature`        | No          | Optional caller feature key for diagnostics and attribution  |
+| `stateless`      | No          | Run in an isolated, non-resumed stateless mode when `true`   |
 | `instructionId`  | No          | ID of caller-supplied instructions to prepend to the task    |
 | `workspaceDir`   | No          | Absolute working directory; defaults to configured workspace |
 | `model`          | No          | Provider model ID, as reported by `/health`                  |
@@ -113,9 +116,15 @@ Always pass `permissionMode` explicitly. Omitting it preserves the existing auto
 
 `targetFiles` can include files that do not exist yet. Path traversal and symlinks escaping the workspace are rejected. This field tracks changes; it does not restrict the CLI's access to other files. The provider's sandbox and permission mode control that access.
 
+When `stateless: true` is set, the router executes the CLI in an isolated empty temporary directory (never the configured workspace), disables session persistence and workspace/skill/MCP loading where the provider CLI supports it, and rejects `targetFiles`. Provider support for stateless mode varies:
+
+- **Claude Code (`claude`)**: Full support (`statelessSupported: true`, `statelessSupport: "full"`). Uses `--safe-mode --tools "" --no-session-persistence --strict-mcp-config --disable-slash-commands --system-prompt ... --permission-mode dontAsk`.
+- **Codex (`codex`)**: Partial support (`statelessSupported: false`, `statelessSupport: "partial"`). Uses `--ephemeral --ignore-user-config --ignore-rules --sandbox read-only` and disables optional tools (`shell_tool`, `unified_exec`, `view_image`, `apps`, `browser_use`, `computer_use`, `image_generation`, `hooks`, `sleep_tool`, `goals`), but Codex CLI still loads its built-in agent instructions and core tool schemas.
+- **Antigravity (`agy`)**: Partial support (`statelessSupported: false`, `statelessSupport: "partial"`). Uses `--mode plan --disable-slash-commands --new-project`, but Antigravity CLI does not support replacing its built-in system prompt, disabling built-in tools, or disabling session persistence.
+
 ### One-shot requests
 
-`POST /run` waits for the CLI to finish, then returns `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. Every provider (`claude`, `codex`, `agy`) returns the tool `steps` it ran. When the CLI reports token counts, `usage` contains `inputTokens` and `outputTokens`. The input total includes cached prompt tokens. The optional `cachedInputTokens`, `cacheWriteInputTokens`, and `reasoningTokens` fields report the CLI's counts for the entire run, including an explicitly reported zero. When available, `finishReason` contains the CLI's stop reason. If `targetFiles` was supplied, `changedFiles` lists the relative paths whose contents changed, including created or deleted files.
+`POST /run` waits for the CLI to finish, then returns `ok`, `provider`, `exitCode`, `stdout`, `stderr`, and `durationMs`. Every provider (`claude`, `codex`, `agy`) returns the tool `steps` it ran. When the CLI reports token counts, `usage` contains `inputTokens` and `outputTokens`. The input total includes cached prompt tokens. The optional `cachedInputTokens`, `cacheWriteInputTokens`, and `reasoningTokens` fields report the CLI's counts for the entire run, including an explicitly reported zero. When available, `finishReason` contains the CLI's stop reason. Responses also include `diagnostics` (`provider`, `model`, `feature`, `statelessRequested`, `statelessSupported`, `statelessSupport`, `systemPromptChars`, `userPromptChars`, `durationMs`, `usage`, and `limitation` when applicable). If `targetFiles` was supplied, `changedFiles` lists the relative paths whose contents changed, including created or deleted files.
 
 Send `Accept: application/x-ndjson` to receive newline-delimited progress events during a one-shot run. The stream starts with `{ "type": "started", "at": 0 }`, emits throttled `{ "type": "activity", "stream": "stdout", "at": 0 }` or `stderr` events when the CLI writes output, and ends with `{ "type": "result", "result": { ... } }`. Errors after streaming begins use `{ "type": "error", "error": "..." }`. Timestamps are Unix milliseconds. Activity events reveal no CLI output text. Without the Accept header, `/run` keeps its existing JSON response.
 

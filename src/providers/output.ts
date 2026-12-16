@@ -231,12 +231,14 @@ export function parseClaudeStreamOutput(rawStdout: string, cwd: string): ParsedR
       if (u && typeof u === 'object') {
         const cachedInputTokens = optionalTokenCount(u.cache_read_input_tokens);
         const cacheWriteInputTokens = optionalTokenCount(u.cache_creation_input_tokens);
+        const reasoningTokens = optionalTokenCount(u.output_tokens_details?.thinking_tokens);
         usage = {
           inputTokens:
             tokenCount(u.input_tokens) + (cacheWriteInputTokens ?? 0) + (cachedInputTokens ?? 0),
           outputTokens: tokenCount(u.output_tokens),
           ...(cachedInputTokens !== undefined ? { cachedInputTokens } : {}),
           ...(cacheWriteInputTokens !== undefined ? { cacheWriteInputTokens } : {}),
+          ...(reasoningTokens !== undefined ? { reasoningTokens } : {}),
         };
       }
     }

@@ -48,6 +48,9 @@ export type RouterAttachment = {
 export type RouterRunRequest = {
   provider: AgentProviderId;
   prompt: string;
+  systemPrompt?: string;
+  feature?: string;
+  stateless?: boolean;
   instructionId?: string;
   model?: string;
   effort?: AgentEffort;
@@ -70,6 +73,22 @@ export type RouterTokenUsage = {
   reasoningTokens?: number;
 };
 
+export type RouterStatelessSupport = 'full' | 'partial' | 'none';
+
+export type RouterRunDiagnostics = {
+  provider: AgentProviderId;
+  model?: string;
+  feature?: string;
+  statelessRequested: boolean;
+  statelessSupported: boolean;
+  statelessSupport: RouterStatelessSupport;
+  systemPromptChars: number;
+  userPromptChars: number;
+  durationMs: number;
+  usage?: RouterTokenUsage;
+  limitation?: string;
+};
+
 export type RouterRunResponse = {
   ok: boolean;
   provider: AgentProviderId;
@@ -83,6 +102,7 @@ export type RouterRunResponse = {
   changedFiles?: string[];
   /** @deprecated Use changedFiles. */
   documentChanged?: boolean;
+  diagnostics?: RouterRunDiagnostics;
 };
 
 export type RouterRunProgress = {

@@ -1,6 +1,8 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import type {
+  RouterRunDiagnostics,
   RouterRunRequest,
   RouterRunResponse,
   AgentToolStep,
@@ -9,7 +11,7 @@ import type {
 import type { RouterLocalConfig } from '../config/config.ts';
 import { runtimeOptions } from '../config/runtime.ts';
 import { isAgentEffort, loadAgyModels } from '../providers/catalog.ts';
-import { buildCliInvocation } from '../providers/invocation.ts';
+import { buildCliInvocation, getProviderStatelessCapability } from '../providers/invocation.ts';
 import {
   parseAgyStreamOutput,
   parseClaudeStreamOutput,
@@ -32,6 +34,13 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     if (!rawPrompt) {
       throw new Error('Prompt is required');
     }
+    const rawSystemPrompt =
+      typeof payload.systemPrompt === 'string' ? payload.systemPrompt.trim() : '';
+    const feature =
+      typeof payload.feature === 'string' && payload.feature.trim()
+        ? payload.feature.trim()
+        : undefined;
+    const stateless = payload.stateless === true;
     const langInstructionMap: Record<string, string> = {
       'zh-TW': 'Traditional Chinese (繁體中文)',
       'zh-CN': 'Simplified Chinese (简体中文)',
@@ -45,13 +54,16 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         : null;
     const promptLang = targetLang ? `[Please respond in ${targetLang}.]\n\n` : '';
     const runId = nextRunId++;
-    const workspace = resolveWorkspace(payload, config.workspaceDir);
-    const cwd = workspace.workspaceDir;
-    const before = await snapshotFiles(workspace.files);
+    const isolatedDir = stateless
+      ? fs.mkdtempSync(path.join(os.tmpdir(), 'lar-stateless-'))
+      : undefined;
+    const workspace = stateless ? undefined : resolveWorkspace(payload, config.workspaceDir);
+    const cwd = isolatedDir ?? workspace!.workspaceDir;
+    const before = workspace ? await snapshotFiles(workspace.files) : undefined;
     const model = typeof payload.model === 'string' && payload.model ? payload.model : undefined;
     const effort = isAgentEffort(payload.effort) ? payload.effort : undefined;
     console.log(
-      `[local-agent-router] [run#${runId}] start provider=${provider} model=${model ?? 'default'} effort=${effort ?? 'auto'} mode=${payload.permissionMode ?? 'auto'} cwd=${cwd} promptChars=${rawPrompt.length}`,
+      `[local-agent-router] [run#${runId}] start provider=${provider} model=${model ?? 'default'} effort=${effort ?? 'auto'} mode=${payload.permissionMode ?? 'auto'} feature=${feature ?? 'none'} stateless=${stateless} cwd=${cwd} systemChars=${rawSystemPrompt.length} promptChars=${rawPrompt.length}`,
     );
     const agyVariants = provider === 'agy' ? (await loadAgyModels()).variants : undefined;
     const rawAttachments = Array.isArray(payload.attachments) ? payload.attachments : [];
@@ -59,7 +71,7 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
     const runAttachmentsDir = path.join(attachmentsRoot, `run-${runId}`);
     const savedAttachments: Array<{ name: string; mimeType: string; filePath: string }> = [];
 
-    if (rawAttachments.length > 0) {
+    if (!stateless && rawAttachments.length > 0) {
       fs.mkdirSync(runAttachmentsDir, { recursive: true });
       for (let i = 0; i < rawAttachments.length; i += 1) {
         const att = rawAttachments[i];
@@ -98,6 +110,10 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
         model,
         effort,
         agyVariants,
+        {
+          systemPrompt: rawSystemPrompt || undefined,
+          stateless,
+        },
       );
       result = await runCommand(
         runId,
@@ -115,6 +131,13 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
           if (fs.existsSync(attachmentsRoot) && fs.readdirSync(attachmentsRoot).length === 0) {
             fs.rmdirSync(attachmentsRoot);
           }
+        } catch {
+          // ignore cleanup errors
+        }
+      }
+      if (isolatedDir) {
+        try {
+          fs.rmSync(isolatedDir, { recursive: true, force: true });
         } catch {
           // ignore cleanup errors
         }
@@ -152,12 +175,34 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
       }
     }
 
-    const after = await snapshotFiles(workspace.files);
-    const changedFiles = [...workspace.files.keys()].filter((name) => {
-      const previous = before.get(name);
-      const current = after.get(name);
-      return previous === null ? current !== null : current === null || !previous!.equals(current!);
-    });
+    const after = workspace ? await snapshotFiles(workspace.files) : undefined;
+    const changedFiles =
+      workspace && before && after
+        ? [...workspace.files.keys()].filter((name) => {
+            const previous = before.get(name);
+            const current = after.get(name);
+            return previous === null
+              ? current !== null
+              : current === null || !previous!.equals(current!);
+          })
+        : [];
+    const capability = getProviderStatelessCapability(provider);
+    const diagnostics: RouterRunDiagnostics = {
+      provider,
+      ...(model ? { model } : {}),
+      ...(feature ? { feature } : {}),
+      statelessRequested: stateless,
+      statelessSupported: stateless ? capability.supported : false,
+      statelessSupport: capability.support,
+      systemPromptChars: rawSystemPrompt.length,
+      userPromptChars: rawPrompt.length,
+      durationMs: result.durationMs,
+      ...(usage ? { usage } : {}),
+      ...(stateless && capability.limitation ? { limitation: capability.limitation } : {}),
+    };
+    console.log(
+      `[local-agent-router] [run#${runId}] done provider=${provider} model=${model ?? 'default'} feature=${feature ?? 'none'} statelessRequested=${stateless} statelessSupported=${diagnostics.statelessSupported} systemChars=${rawSystemPrompt.length} userChars=${rawPrompt.length} inputTokens=${usage?.inputTokens ?? 'na'} cachedInputTokens=${usage?.cachedInputTokens ?? 'na'} reasoningTokens=${usage?.reasoningTokens ?? 'na'} outputTokens=${usage?.outputTokens ?? 'na'} durationMs=${result.durationMs} ok=${ok}`,
+    );
     const body: RouterRunResponse = {
       ok,
       provider,
@@ -168,8 +213,10 @@ export function createExecutor(config: RouterLocalConfig, runCommand = runCliCom
       steps,
       usage,
       finishReason,
-      changedFiles: payload.targetFiles === undefined ? undefined : changedFiles,
-      documentChanged: payload.targetFiles === undefined ? undefined : changedFiles.length > 0,
+      changedFiles: !stateless && payload.targetFiles !== undefined ? changedFiles : undefined,
+      documentChanged:
+        !stateless && payload.targetFiles !== undefined ? changedFiles.length > 0 : undefined,
+      diagnostics,
     };
     return body;
   };
